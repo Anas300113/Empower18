@@ -15,6 +15,7 @@ import { GreenhouseConnector } from "./greenhouse";
 import { AshbyConnector } from "./ashby";
 import { LeverConnector } from "./lever";
 import { GovUkConnector } from "./govuk";
+import { WorkopiaConnector } from "./workopia";
 
 const registrations: ConnectorRegistration[] = [
   {
@@ -65,6 +66,19 @@ const registrations: ConnectorRegistration[] = [
     },
     rateLimit: { requestsPerMinute: 30 },
     createConnector: (config?: ConnectorConfig) => new GovUkConnector(config),
+  },
+  {
+    id: "workopia",
+    providerName: "Workopia UK Graduate Jobs",
+    providerHost: "raw.githubusercontent.com",
+    capabilities: {
+      supportsPagination: false,
+      supportsRateLimitHeaders: false,
+      requiresAuth: false,
+    },
+    rateLimit: { requestsPerMinute: 30 },
+    createConnector: (config?: ConnectorConfig) =>
+      new WorkopiaConnector(config),
   },
 ];
 

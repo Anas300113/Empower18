@@ -103,6 +103,7 @@ export const ALLOWED_PROVIDER_HOSTS = [
   "api.ashbyhq.com",
   "api.lever.co",
   "api.apprenticeships.education.gov.uk",
+  "raw.githubusercontent.com",
 ] as const;
 
 export type AllowedProviderHost = (typeof ALLOWED_PROVIDER_HOSTS)[number];

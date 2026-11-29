@@ -3,6 +3,7 @@ import { AshbyConnector } from "./ashby";
 import { GovUkConnector } from "./govuk";
 import { GreenhouseConnector } from "./greenhouse";
 import { LeverConnector } from "./lever";
+import { WorkopiaConnector } from "./workopia";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -10,6 +11,54 @@ afterEach(() => {
 });
 
 describe("opportunity connector API contracts", () => {
+  it("maps active Workopia listings into canonical opportunities", async () => {
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          meta: { as_of: "2026-11-29" },
+          listings: [
+            {
+              id: "workopia-1",
+              source: "Workopia",
+              company_name: "Example Ltd",
+              company_hi_slug: "example-ltd",
+              title: "Digital Technology Apprenticeship",
+              location: "London",
+              skills: "Python, SQL",
+              sponsorship: false,
+              hot: false,
+              date_posted: "2026-11-28T10:00:00.000Z",
+              active: true,
+              url: "https://workopia.io/jobs/workopia-1",
+              category: "grad",
+              tier: "Graduate",
+              salary_display: "£25,000",
+            },
+          ],
+        })
+      )
+    );
+    vi.stubGlobal("fetch", request);
+
+    const result = await new WorkopiaConnector().fetchOpportunities();
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      sourceRecordId: "workopia-1",
+      type: "apprenticeship",
+      route: "Apprenticeship",
+      organisationName: "Example Ltd",
+      salaryMin: 25000,
+      requiredSkills: ["Python", "SQL"],
+    });
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "raw.githubusercontent.com/workopia/UK-Graduate-Jobs"
+      ),
+      expect.objectContaining({ headers: { Accept: "application/json" } })
+    );
+  });
+
   it("requires explicit public identifiers for board connectors", () => {
     expect(() => new GreenhouseConnector({})).toThrow("GREENHOUSE_BOARD_TOKEN");
     expect(() => new AshbyConnector({})).toThrow("ASHBY_BOARD_NAME");

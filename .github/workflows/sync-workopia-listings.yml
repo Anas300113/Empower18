@@ -1,0 +1,63 @@
+name: Sync Workopia listings
+
+on:
+  schedule:
+    - cron: "15 10 * * *" # daily, shortly after Workopia's published refresh window
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-workopia-listings
+  cancel-in-progress: false
+
+env:
+  WORKOPIA_LISTINGS_URL: https://raw.githubusercontent.com/workopia/UK-Graduate-Jobs/main/.github/scripts/listings.json
+  WORKOPIA_LISTINGS_FILE: data/sources/workopia/listings.json
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Empower18
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch Workopia listings.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$WORKOPIA_LISTINGS_FILE")"
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+            --connect-timeout 15 --max-time 120 \
+            "$WORKOPIA_LISTINGS_URL" \
+            --output "$WORKOPIA_LISTINGS_FILE"
+
+      - name: Validate the source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '
+            (.meta.repo == "UK-Graduate-Jobs") and
+            (.meta.country_iso == "GB") and
+            (.listings | type == "array") and
+            (.listings | length > 0) and
+            all(.listings[]; (.id | type == "string") and (.url | startswith("https://workopia.io/jobs/")))
+          ' "$WORKOPIA_LISTINGS_FILE" >/dev/null
+          echo "Validated $(jq '.listings | length' "$WORKOPIA_LISTINGS_FILE") Workopia listings (as of $(jq -r '.meta.as_of' "$WORKOPIA_LISTINGS_FILE"))."
+
+      - name: Commit the updated snapshot if it changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "empower18-bot"
+          git config user.email "bot@empower18.invalid"
+          git add "$WORKOPIA_LISTINGS_FILE"
+          if git diff --cached --quiet; then
+            echo "Workopia listings are unchanged."
+          else
+            git commit -m "data: sync Workopia listings"
+            git push
+          fi
