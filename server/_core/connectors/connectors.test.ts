@@ -4,6 +4,7 @@ import { GovUkConnector } from "./govuk";
 import { GreenhouseConnector } from "./greenhouse";
 import { LeverConnector } from "./lever";
 import { WorkopiaConnector } from "./workopia";
+import { getManualSyncSkipReason } from "./ingestion";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -11,6 +12,30 @@ afterEach(() => {
 });
 
 describe("opportunity connector API contracts", () => {
+  it("classifies manual sources as skipped rather than connector-syncable", () => {
+    expect(
+      getManualSyncSkipReason({
+        manualOnly: true,
+        type: "manual",
+        connectorId: null,
+      })
+    ).toBe("manual_source");
+    expect(
+      getManualSyncSkipReason({
+        manualOnly: false,
+        type: "api",
+        connectorId: null,
+      })
+    ).toBe("manual_only_no_connector");
+    expect(
+      getManualSyncSkipReason({
+        manualOnly: false,
+        type: "api",
+        connectorId: "workopia",
+      })
+    ).toBeNull();
+  });
+
   it("maps active Workopia listings into canonical opportunities", async () => {
     const request = vi.fn().mockResolvedValue(
       new Response(

@@ -1622,6 +1622,11 @@ export function Admin() {
   const [salaryMax, setSalaryMax] = useState<string>("");
   const [compensationText, setCompensationText] = useState<string>("");
   const [applicationInstructions, setApplicationInstructions] = useState<string>("");
+  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [sourceRecordId, setSourceRecordId] = useState("");
+  const [canonicalUrl, setCanonicalUrl] = useState("");
+  const [verificationEvidence, setVerificationEvidence] = useState("");
+  const [nextReviewAt, setNextReviewAt] = useState("");
   const dashboard = trpc.admin.dashboard.useQuery();
   const list = trpc.admin.opportunities.list.useQuery({
     status: status as never,
@@ -1629,6 +1634,7 @@ export function Admin() {
     pageSize: 50,
   });
   const sources = trpc.admin.sources.list.useQuery();
+  const syncRuns = trpc.admin.sources.syncRuns.useQuery({ limit: 20 });
   const organisations = trpc.admin.organisations.list.useQuery();
   const audit = trpc.admin.audit.list.useQuery({ limit: 50 });
   const utils = trpc.useUtils();
@@ -1636,6 +1642,7 @@ export function Admin() {
     utils.admin.opportunities.list.invalidate();
     utils.admin.dashboard.invalidate();
     utils.admin.sources.list.invalidate();
+    utils.admin.sources.syncRuns.invalidate();
     utils.admin.organisations.list.invalidate();
     utils.admin.audit.list.invalidate();
   };
@@ -1644,6 +1651,11 @@ export function Admin() {
     setTitle("");
     setDescription("");
     setType("apprenticeship");
+    setSourceId(null);
+    setSourceRecordId("");
+    setCanonicalUrl("");
+    setVerificationEvidence("");
+    setNextReviewAt("");
   };
   const createDraft = trpc.admin.opportunities.createDraft.useMutation({
     onSuccess: () => {
@@ -1683,6 +1695,28 @@ export function Admin() {
       utils.admin.opportunities.list.invalidate();
       utils.admin.dashboard.invalidate();
       toast.success("Opportunity closed.");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const pause = trpc.admin.opportunities.pause.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Opportunity paused and verification cleared.");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const reactivateForReview =
+    trpc.admin.opportunities.reactivateForReview.useMutation({
+      onSuccess: () => {
+        refreshAdmin();
+        toast.success("Opportunity returned for fresh verification.");
+      },
+      onError: error => toast.error(error.message),
+    });
+  const syncSources = trpc.admin.sources.sync.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Source sync completed; review its diagnostic run.");
     },
     onError: error => toast.error(error.message),
   });
@@ -1731,10 +1765,11 @@ export function Admin() {
       salaryMax: salaryMax || "",
       compensationText: compensationText || "",
       applicationInstructions: applicationInstructions || "",
-      // sourceId: sourceId || "",
-      // canonicalUrl: canonicalUrl || "",
-      // verificationEvidence: verificationEvidence || "",
-      // nextReviewAt: nextReviewAt ?? null,
+      sourceId: sourceId || null,
+      sourceRecordId: sourceRecordId || null,
+      canonicalUrl: canonicalUrl || null,
+      verificationEvidence: verificationEvidence || null,
+      nextReviewAt: nextReviewAt ? new Date(nextReviewAt) : null,
     };
     if (editingId) updateDraft.mutate({ id: editingId, changes: payload });
     else
@@ -1777,10 +1812,13 @@ export function Admin() {
     setSalaryMax(item.salaryMax ?? "");
     setCompensationText(item.compensationText ?? "");
     setApplicationInstructions(item.applicationInstructions ?? "");
-    // setSourceId(item.sourceId ?? "");
-    // setCanonicalUrl(item.canonicalUrl ?? "");
-    // setVerificationEvidence(item.verificationEvidence ?? "");
-    // setNextReviewAt(item.nextReviewAt ?? null);
+    setSourceId(item.sourceId ?? null);
+    setSourceRecordId(item.sourceRecordId ?? "");
+    setCanonicalUrl(item.canonicalUrl ?? "");
+    setVerificationEvidence(item.verificationEvidence ?? "");
+    setNextReviewAt(
+      item.nextReviewAt ? new Date(item.nextReviewAt).toISOString().slice(0, 10) : ""
+    );
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1889,6 +1927,55 @@ export function Admin() {
                     rows={5}
                   />
                 </label>
+                <label>
+                  <span>Verified source</span>
+                  <select
+                    value={sourceId ?? ""}
+                    onChange={event => setSourceId(event.target.value || null)}
+                  >
+                    <option value="">Select a source</option>
+                    {sources.data?.map(source => (
+                      <option key={source.id} value={source.id}>
+                        {source.name}{source.manualOnly ? " (manual)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Source listing ID</span>
+                  <input
+                    value={sourceRecordId}
+                    onChange={event => setSourceRecordId(event.target.value)}
+                    placeholder="Provider reference"
+                  />
+                </label>
+                <label style={{ gridColumn: "1 / -1" }}>
+                  <span>Canonical source URL</span>
+                  <input
+                    type="url"
+                    value={canonicalUrl}
+                    onChange={event => setCanonicalUrl(event.target.value)}
+                    placeholder="https://official-provider.example/listing"
+                  />
+                </label>
+                <label style={{ gridColumn: "1 / -1" }}>
+                  <span>Verification evidence</span>
+                  <textarea
+                    required={Boolean(editingId)}
+                    value={verificationEvidence}
+                    onChange={event => setVerificationEvidence(event.target.value)}
+                    rows={3}
+                    placeholder="What was checked, when, and against which official source?"
+                  />
+                </label>
+                <label>
+                  <span>Next review date</span>
+                  <input
+                    type="date"
+                    value={nextReviewAt}
+                    onChange={event => setNextReviewAt(event.target.value)}
+                  />
+                </label>
                 <button
                   className="button button-primary"
                   type="submit"
@@ -1973,6 +2060,33 @@ export function Admin() {
                     )}
                     {item.status === "published" && (
                       <button
+                        className="button button-outline"
+                        onClick={() => {
+                          if (window.confirm("Pause this opportunity and require fresh verification before republishing?"))
+                            pause.mutate({
+                              id: item.id,
+                              reason: "Paused by administrator for fresh verification.",
+                            });
+                        }}
+                      >
+                        Pause
+                      </button>
+                    )}
+                    {item.status === "paused" && (
+                      <button
+                        className="button button-outline"
+                        onClick={() =>
+                          reactivateForReview.mutate({
+                            id: item.id,
+                            reason: "Reactivated for fresh verification review.",
+                          })
+                        }
+                      >
+                        Reactivate for review
+                      </button>
+                    )}
+                    {item.status === "published" && (
+                      <button
                         className="icon-button"
                         aria-label={`Close ${item.title}`}
                         onClick={() => {
@@ -2008,6 +2122,14 @@ export function Admin() {
                 <span className="field-hint">
                   Deactivate a source to pause its published listings.
                 </span>
+                <button
+                  className="button button-outline"
+                  type="button"
+                  disabled={syncSources.isPending}
+                  onClick={() => syncSources.mutate({})}
+                >
+                  {syncSources.isPending ? "Syncing…" : "Sync active sources"}
+                </button>
               </div>
               <form
                 className="settings-fields"
@@ -2126,7 +2248,7 @@ export function Admin() {
                   <div>
                     <strong>{source.name}</strong>
                     <small>
-                      {source.type} · {source.reliabilityStatus}
+                      {source.type} · {source.manualOnly ? "manual only" : source.connectorId || "no connector"} · {source.reliabilityStatus}
                     </small>
                   </div>
                   <span className="admin-state">
@@ -2154,6 +2276,27 @@ export function Admin() {
                   </button>
                 </div>
               ))}
+              <div className="admin-subpanel" style={{ marginTop: "1rem" }}>
+                <div className="section-header">
+                  <h3>Persistent sync diagnostics</h3>
+                  <span className="field-hint">Sensitive diagnostics are redacted.</span>
+                </div>
+                {syncRuns.isLoading && <p className="field-hint">Loading sync history…</p>}
+                {syncRuns.data?.map(run => (
+                  <div className="admin-row" key={run.id}>
+                    <div>
+                      <strong>{run.sourceId || "All active sources"}</strong>
+                      <small>
+                        {run.status} · {formatDate(run.startedAt)} · {run.fetchedCount} fetched, {run.insertedCount} inserted, {run.closedCount} closed
+                      </small>
+                    </div>
+                    <span className="admin-state">{run.correlationId?.slice(0, 8) || "no id"}</span>
+                  </div>
+                ))}
+                {!syncRuns.isLoading && syncRuns.data?.length === 0 && (
+                  <p className="field-hint">No synchronization runs recorded yet.</p>
+                )}
+              </div>
             </div>
             <div className="panel admin-panel">
               <div className="section-header">

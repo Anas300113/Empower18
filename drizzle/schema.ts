@@ -95,6 +95,22 @@ export const reliabilityStatusEnum = pgEnum("reliability_status", [
   "degraded",
   "unhealthy",
 ]);
+export const syncRunStatusEnum = pgEnum("sync_run_status", [
+  "running",
+  "success",
+  "partial",
+  "failed",
+  "rejected_for_safety",
+  "skipped",
+]);
+export const verificationEventEnum = pgEnum("verification_event", [
+  "verified",
+  "published",
+  "invalidated",
+  "paused",
+  "reactivation_requested",
+  "closed",
+]);
 export const organisationTypeEnum = pgEnum("organisation_type", [
   "employer",
   "training_provider",
@@ -278,6 +294,12 @@ export const opportunitySources = pgTable(
       .default("unknown"),
     sourceAuthority: varchar("source_authority", { length: 64 }),
     administratorOwner: varchar("administrator_owner", { length: 255 }),
+    manualOnly: boolean("manual_only").notNull().default(false),
+    legitimateEmptyAllowed: boolean("legitimate_empty_allowed")
+      .notNull()
+      .default(false),
+    minimumFeedCount: integer("minimum_feed_count"),
+    minimumRetentionPercent: integer("minimum_retention_percent"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
@@ -370,6 +392,85 @@ export const opportunities = pgTable(
 
 export type Opportunity = typeof opportunities.$inferSelect;
 export type InsertOpportunity = typeof opportunities.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Persistent ingestion diagnostics and verification history
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const opportunitySyncRuns = pgTable(
+  "opportunity_sync_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceId: uuid("source_id").references(() => opportunitySources.id, {
+      onDelete: "set null",
+    }),
+    initiatedBy: uuid("initiated_by").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    correlationId: varchar("correlation_id", { length: 128 }),
+    status: syncRunStatusEnum("status").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    fetchedCount: integer("fetched_count").notNull().default(0),
+    insertedCount: integer("inserted_count").notNull().default(0),
+    updatedCount: integer("updated_count").notNull().default(0),
+    skippedCount: integer("skipped_count").notNull().default(0),
+    closedCount: integer("closed_count").notNull().default(0),
+    errorCount: integer("error_count").notNull().default(0),
+    pagesFetched: integer("pages_fetched").notNull().default(0),
+    safetyDecision: varchar("safety_decision", { length: 64 }),
+    safetyReason: varchar("safety_reason", { length: 2000 }),
+    warnings: jsonb("warnings"),
+    errors: jsonb("errors"),
+  },
+  t => [
+    index("opportunity_sync_runs_source_started_idx").on(
+      t.sourceId,
+      t.startedAt
+    ),
+    index("opportunity_sync_runs_status_idx").on(t.status),
+    index("opportunity_sync_runs_correlation_idx").on(t.correlationId),
+  ]
+).enableRLS();
+
+export type OpportunitySyncRun = typeof opportunitySyncRuns.$inferSelect;
+export type InsertOpportunitySyncRun = typeof opportunitySyncRuns.$inferInsert;
+
+export const opportunityVerificationHistory = pgTable(
+  "opportunity_verification_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    opportunityId: uuid("opportunity_id")
+      .notNull()
+      .references(() => opportunities.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    event: verificationEventEnum("event").notNull(),
+    reason: varchar("reason", { length: 2000 }),
+    evidenceSnapshot: text("evidence_snapshot"),
+    sourceId: uuid("source_id"),
+    canonicalUrl: varchar("canonical_url", { length: 1024 }),
+    organisationSnapshot: jsonb("organisation_snapshot"),
+    materialFields: jsonb("material_fields"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    index("opportunity_verification_history_opportunity_idx").on(
+      t.opportunityId,
+      t.createdAt
+    ),
+  ]
+).enableRLS();
+
+export type OpportunityVerificationHistory =
+  typeof opportunityVerificationHistory.$inferSelect;
+export type InsertOpportunityVerificationHistory =
+  typeof opportunityVerificationHistory.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Opportunity organisations (many-to-many) — created AFTER opportunities

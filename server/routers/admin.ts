@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
+import { listConnectors } from "../_core/connectors/registry";
 import {
   createDraft,
   createOrganisation,
@@ -10,10 +11,13 @@ import {
   PublicationValidationError,
   getAdminDashboard,
   getAdminOpportunity,
+  getSyncRun,
   listAdminOpportunities,
   listAuditLogs,
   listOrganisations,
+  listSyncRuns,
   listSources,
+  listVerificationHistory,
   transitionOpportunity,
   updateDraft,
   updateOrganisation,
@@ -103,7 +107,7 @@ const sourceChanges = z.object({
   officialUrl: z.string().url().max(512).nullable().optional(),
   apiEndpoint: z.string().url().max(512).nullable().optional(),
   connectorId: z
-    .enum(["greenhouse", "ashby", "lever", "govuk"])
+    .enum(["greenhouse", "ashby", "lever", "govuk", "workopia"])
     .nullable()
     .optional(),
   connectorConfig: z
@@ -122,6 +126,10 @@ const sourceChanges = z.object({
   sourceAuthority: z.string().trim().max(64).nullable().optional(),
   administratorOwner: z.string().trim().max(255).nullable().optional(),
   reliabilityStatus: reliabilityStatus.optional(),
+  manualOnly: z.boolean().optional(),
+  legitimateEmptyAllowed: z.boolean().optional(),
+  minimumFeedCount: z.number().int().min(0).max(1000000).nullable().optional(),
+  minimumRetentionPercent: z.number().int().min(0).max(100).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -200,6 +208,17 @@ export const adminRouter = router({
           .optional()
       )
       .query(({ input }) => listAdminOpportunities(input ?? {})),
+    get: adminProcedure
+      .input(z.object({ id: z.string().uuid() }))
+      .query(({ input }) => getAdminOpportunity(input.id)),
+    verificationHistory: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          limit: z.number().int().min(1).max(200).default(100),
+        })
+      )
+      .query(({ input }) => listVerificationHistory(input.id, input.limit)),
     createDraft: adminProcedure
       .input(opportunityFields)
       .mutation(({ ctx, input }) => {
@@ -264,11 +283,23 @@ export const adminRouter = router({
       .input(
         z.object({
           id: z.string().uuid(),
-          reason: z.string().trim().max(2000).optional(),
+          reason: z.string().trim().min(1).max(2000),
         })
       )
       .mutation(({ ctx, input }) =>
         transitionOpportunity(ctx.user.id, input.id, "paused", {
+          reason: input.reason,
+        })
+      ),
+    reactivateForReview: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          reason: z.string().trim().min(1).max(2000),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        transitionOpportunity(ctx.user.id, input.id, "pending_review", {
           reason: input.reason,
         })
       ),
@@ -290,6 +321,24 @@ export const adminRouter = router({
   }),
   sources: router({
     list: adminProcedure.query(() => listSources()),
+    connectors: adminProcedure.query(() =>
+      listConnectors().map(({ createConnector: _createConnector, ...metadata }) => metadata)
+    ),
+    syncRuns: adminProcedure
+      .input(
+        z
+          .object({
+            sourceId: z.string().uuid().optional(),
+            limit: z.number().int().min(1).max(200).default(100),
+          })
+          .optional()
+      )
+      .query(({ input }) =>
+        listSyncRuns(input?.sourceId, input?.limit ?? 100)
+      ),
+    syncRun: adminProcedure
+      .input(z.object({ id: z.string().uuid() }))
+      .query(({ input }) => getSyncRun(input.id)),
     sync: adminProcedure
       .input(
         z
@@ -300,10 +349,24 @@ export const adminRouter = router({
           })
           .optional()
       )
-      .mutation(({ input }) => syncActiveOpportunitySources(input ?? {})),
+      .mutation(({ ctx, input }) =>
+        syncActiveOpportunitySources({ ...(input ?? {}), initiatedBy: ctx.user.id })
+      ),
     create: adminProcedure
       .input(sourceFields)
-      .mutation(({ ctx, input }) => createSource(ctx.user.id, input as any)),
+      .mutation(({ ctx, input }) => {
+        if (input.type === "manual" && input.connectorId)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Manual sources cannot have an automated connector.",
+          });
+        return createSource(ctx.user.id, {
+          ...input,
+          manualOnly:
+            input.manualOnly ??
+            (input.type === "manual" || !input.connectorId),
+        } as any);
+      }),
     update: adminProcedure
       .input(
         z.object({
@@ -311,9 +374,14 @@ export const adminRouter = router({
           changes: nonEmptyChanges(sourceChanges),
         })
       )
-      .mutation(({ ctx, input }) =>
-        updateSource(ctx.user.id, input.id, input.changes as any)
-      ),
+      .mutation(({ ctx, input }) => {
+        if (input.changes.type === "manual" && input.changes.connectorId)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Manual sources cannot have an automated connector.",
+          });
+        return updateSource(ctx.user.id, input.id, input.changes as any);
+      }),
   }),
   organisations: router({
     list: adminProcedure.query(() => listOrganisations()),

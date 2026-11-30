@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { appRouter } from "./routers";
 import { makeContext } from "./_tests/helpers/context";
 import { ADMIN_USER, STUDENT_A } from "./_tests/helpers/fixtures";
+import { canTransitionOpportunity } from "./db/opportunities";
 
 describe("opportunity API authorization", () => {
+  it("requires paused opportunities to return to review before publication", () => {
+    expect(canTransitionOpportunity("paused", "published")).toBe(false);
+    expect(canTransitionOpportunity("paused", "pending_review")).toBe(true);
+  });
+
   it("exposes public opportunity filters without authentication", async () => {
     const caller = appRouter.createCaller(makeContext(null));
     await expect(caller.opportunities.filters()).resolves.toMatchObject({
@@ -15,6 +21,18 @@ describe("opportunity API authorization", () => {
   it("rejects student access to admin dashboard before database access", async () => {
     const caller = appRouter.createCaller(makeContext(STUDENT_A));
     await expect(caller.admin.dashboard()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("rejects student access to verification history and sync diagnostics", async () => {
+    const caller = appRouter.createCaller(makeContext(STUDENT_A));
+    await expect(
+      caller.admin.opportunities.verificationHistory({
+        id: "00000000-0000-4000-8000-000000000001",
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.admin.sources.syncRuns()).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
   });

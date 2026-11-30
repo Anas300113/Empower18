@@ -19,6 +19,8 @@ import {
 import {
   adminAuditLogs,
   opportunities,
+  opportunitySyncRuns,
+  opportunityVerificationHistory,
   opportunityOrganisations,
   opportunitySources,
   organisations,
@@ -494,6 +496,140 @@ export async function writeAudit(
     .values({ actorUserId, action, targetType, targetId, details });
 }
 
+const MATERIAL_OPPORTUNITY_FIELDS = [
+  "title",
+  "description",
+  "summary",
+  "type",
+  "category",
+  "route",
+  "location",
+  "district",
+  "deliveryMethod",
+  "isRemoteEligible",
+  "minAge",
+  "maxAge",
+  "educationRequirements",
+  "qualificationRequirements",
+  "requiredSkills",
+  "salaryMin",
+  "salaryMax",
+  "compensationText",
+  "applicationOpensAt",
+  "applicationDeadlineAt",
+  "startDateAt",
+  "expiresAt",
+  "externalApplicationUrl",
+  "applicationInstructions",
+  "sourceId",
+  "sourceRecordId",
+  "canonicalUrl",
+] as const;
+
+export function changedMaterialOpportunityFields(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+) {
+  return MATERIAL_OPPORTUNITY_FIELDS.filter(field => {
+    const left = before[field];
+    const right = after[field];
+    if (left instanceof Date && right instanceof Date)
+      return left.getTime() !== right.getTime();
+    return JSON.stringify(left) !== JSON.stringify(right);
+  });
+}
+
+export async function recordVerificationEvent(
+  tx: any,
+  opportunity: Opportunity,
+  actorUserId: string | null,
+  event:
+    | "verified"
+    | "published"
+    | "invalidated"
+    | "paused"
+    | "reactivation_requested"
+    | "closed",
+  reason?: string,
+  materialFields: string[] = []
+) {
+  await tx.insert(opportunityVerificationHistory).values({
+    opportunityId: opportunity.id,
+    actorUserId,
+    event,
+    reason: reason?.slice(0, 2000) ?? null,
+    evidenceSnapshot: opportunity.verificationEvidence?.slice(0, 10000) ?? null,
+    sourceId: opportunity.sourceId,
+    canonicalUrl: opportunity.canonicalUrl,
+    organisationSnapshot: null,
+    materialFields,
+  });
+}
+
+export async function invalidateOpportunityVerification(
+  tx: any,
+  opportunity: Opportunity,
+  actorUserId: string | null,
+  reason: string,
+  materialFields: string[] = []
+) {
+  const [updated] = await tx
+    .update(opportunities)
+    .set({
+      status: "pending_review",
+      isPublished: false,
+      verifiedBy: null,
+      verifiedAt: null,
+      verificationEvidence: null,
+      nextReviewAt: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(opportunities.id, opportunity.id))
+    .returning();
+  await recordVerificationEvent(
+    tx,
+    opportunity,
+    actorUserId,
+    "invalidated",
+    reason,
+    materialFields
+  );
+  return updated;
+}
+
+export async function listVerificationHistory(id: string, limit = 100) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db
+    .select()
+    .from(opportunityVerificationHistory)
+    .where(eq(opportunityVerificationHistory.opportunityId, id))
+    .orderBy(desc(opportunityVerificationHistory.createdAt))
+    .limit(Math.min(limit, 200));
+}
+
+export async function listSyncRuns(sourceId?: string, limit = 100) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db
+    .select()
+    .from(opportunitySyncRuns)
+    .where(sourceId ? eq(opportunitySyncRuns.sourceId, sourceId) : undefined)
+    .orderBy(desc(opportunitySyncRuns.startedAt))
+    .limit(Math.min(limit, 200));
+}
+
+export async function getSyncRun(id: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [run] = await db
+    .select()
+    .from(opportunitySyncRuns)
+    .where(eq(opportunitySyncRuns.id, id))
+    .limit(1);
+  return run ?? null;
+}
+
 export async function createDraft(
   actorUserId: string,
   input: InsertOpportunity,
@@ -548,12 +684,39 @@ export async function updateDraft(
       throw new Error(
         "Only draft, review or paused opportunities can be edited"
       );
+    const [beforeOrganisation] = await tx
+      .select({ organisationId: opportunityOrganisations.organisationId })
+      .from(opportunityOrganisations)
+      .where(eq(opportunityOrganisations.opportunityId, id))
+      .limit(1);
+    const materialFields: string[] = changedMaterialOpportunityFields(
+      before as Record<string, unknown>,
+      { ...before, ...input } as Record<string, unknown>
+    );
+    const organisationChanged =
+      organisationId !== undefined &&
+      (beforeOrganisation?.organisationId ?? null) !== (organisationId ?? null);
+    if (organisationChanged) materialFields.push("organisationId");
+    const invalidates = materialFields.length > 0;
     const [updated] = await tx
       .update(opportunities)
       .set({
         ...input,
         updatedAt: new Date(),
-        status: before.status === "pending_review" ? "draft" : before.status,
+        status: invalidates
+          ? "pending_review"
+          : before.status === "pending_review"
+            ? "draft"
+            : before.status,
+        ...(invalidates
+          ? {
+              isPublished: false,
+              verifiedBy: null,
+              verifiedAt: null,
+              verificationEvidence: null,
+              nextReviewAt: null,
+            }
+          : {}),
       })
       .where(eq(opportunities.id, id))
       .returning();
@@ -566,16 +729,44 @@ export async function updateDraft(
           .insert(opportunityOrganisations)
           .values({ opportunityId: id, organisationId });
     }
+    if (invalidates)
+      await recordVerificationEvent(
+        tx,
+        before,
+        actorUserId,
+        "invalidated",
+        "Material opportunity or organisation change requires fresh verification.",
+        materialFields
+      );
     await writeAudit(
       tx,
       actorUserId,
       "opportunity.updated",
       "opportunity",
       id,
-      { before, after: updated }
+      {
+        before: { id: before.id, status: before.status },
+        after: { id: updated.id, status: updated.status },
+        materialFields,
+      }
     );
     return updated;
   });
+}
+
+export function canTransitionOpportunity(
+  from: Opportunity["status"],
+  to: Opportunity["status"]
+) {
+  const allowed: Record<Opportunity["status"], Opportunity["status"][]> = {
+    draft: ["pending_review", "closed"],
+    pending_review: ["draft", "published", "closed"],
+    published: ["paused", "closed", "expired"],
+    paused: ["pending_review", "closed"],
+    closed: [],
+    expired: [],
+  };
+  return allowed[from].includes(to);
 }
 
 export async function transitionOpportunity(
@@ -593,15 +784,7 @@ export async function transitionOpportunity(
       .where(eq(opportunities.id, id))
       .limit(1);
     if (!before) throw new Error("Opportunity not found");
-    const allowed: Record<Opportunity["status"], Opportunity["status"][]> = {
-      draft: ["pending_review", "closed"],
-      pending_review: ["draft", "published", "closed"],
-      published: ["paused", "closed", "expired"],
-      paused: ["published", "closed"],
-      closed: [],
-      expired: [],
-    };
-    if (!allowed[before.status].includes(to))
+    if (!canTransitionOpportunity(before.status, to))
       throw new Error(
         `Invalid opportunity transition: ${before.status} -> ${to}`
       );
@@ -624,6 +807,9 @@ export async function transitionOpportunity(
       if (
         !before.canonicalUrl ||
         !before.verificationEvidence ||
+        before.verificationEvidence.trim().length < 20 ||
+        !before.verifiedBy ||
+        !before.verifiedAt ||
         !before.nextReviewAt ||
         before.minAge == null ||
         before.maxAge == null ||
@@ -640,6 +826,14 @@ export async function transitionOpportunity(
         status: to,
         isPublished: to === "published",
         updatedAt: new Date(),
+        ...(to === "paused" || to === "closed"
+          ? {
+              verifiedBy: null,
+              verifiedAt: null,
+              verificationEvidence: null,
+              nextReviewAt: null,
+            }
+          : {}),
         ...(to === "published"
           ? {
               publishedAt: new Date(),
@@ -651,10 +845,42 @@ export async function transitionOpportunity(
       .where(eq(opportunities.id, id))
       .returning();
     await writeAudit(tx, actorUserId, `opportunity.${to}`, "opportunity", id, {
-      before,
-      after: updated,
+      before: { id: before.id, status: before.status },
+      after: { id: updated.id, status: updated.status },
       ...details,
     });
+    if (to === "published")
+      await recordVerificationEvent(
+        tx,
+        updated,
+        actorUserId,
+        "published",
+        "Fresh verification approved for publication."
+      );
+    else if (to === "paused")
+      await recordVerificationEvent(
+        tx,
+        before,
+        actorUserId,
+        "paused",
+        typeof details.reason === "string" ? details.reason : "Paused by administrator."
+      );
+    else if (to === "closed")
+      await recordVerificationEvent(
+        tx,
+        before,
+        actorUserId,
+        "closed",
+        typeof details.reason === "string" ? details.reason : "Closed by administrator."
+      );
+    else if (before.status === "paused" && to === "pending_review")
+      await recordVerificationEvent(
+        tx,
+        before,
+        actorUserId,
+        "reactivation_requested",
+        typeof details.reason === "string" ? details.reason : "Reactivation requested."
+      );
     return updated;
   });
 }
@@ -737,9 +963,14 @@ export async function createSource(
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    if (input.type === "manual" && input.connectorId)
+      throw new Error("Manual sources cannot have an automated connector");
     const [created] = await tx
       .insert(opportunitySources)
-      .values(input)
+      .values({
+        ...input,
+        manualOnly: input.manualOnly ?? (input.type === "manual" || !input.connectorId),
+      })
       .returning();
     await writeAudit(
       tx,
@@ -768,9 +999,21 @@ export async function updateSource(
     if (!before) throw new Error("Source not found");
 
     const now = new Date();
+    if (input.type === "manual" && input.connectorId)
+      throw new Error("Manual sources cannot have an automated connector");
     const [updated] = await tx
       .update(opportunitySources)
-      .set({ ...input, updatedAt: now })
+      .set({
+        ...input,
+        ...(input.type || input.connectorId !== undefined
+          ? {
+              manualOnly:
+                input.manualOnly ??
+                (input.type === "manual" || input.connectorId == null),
+            }
+          : {}),
+        updatedAt: now,
+      })
       .where(eq(opportunitySources.id, id))
       .returning();
 
@@ -778,7 +1021,15 @@ export async function updateSource(
       input.isActive === false && before.isActive
         ? await tx
             .update(opportunities)
-            .set({ status: "paused", isPublished: false, updatedAt: now })
+            .set({
+              status: "paused",
+              isPublished: false,
+              verifiedBy: null,
+              verifiedAt: null,
+              verificationEvidence: null,
+              nextReviewAt: null,
+              updatedAt: now,
+            })
             .where(
               and(
                 eq(opportunities.sourceId, id),
@@ -800,6 +1051,19 @@ export async function updateSource(
           sourceId: id,
         }
       );
+      const [pausedOpportunity] = await tx
+        .select()
+        .from(opportunities)
+        .where(eq(opportunities.id, opportunity.id))
+        .limit(1);
+      if (pausedOpportunity)
+        await recordVerificationEvent(
+          tx,
+          pausedOpportunity,
+          actorUserId,
+          "paused",
+          "Source deactivated. Fresh verification is required before reactivation."
+        );
     }
 
     await writeAudit(
@@ -848,19 +1112,49 @@ export async function updateOrganisation(
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db.transaction(async tx => {
+    const [before] = await tx
+      .select()
+      .from(organisations)
+      .where(eq(organisations.id, id))
+      .limit(1);
+    if (!before) throw new Error("Organisation not found");
     const [updated] = await tx
       .update(organisations)
       .set({ ...input, updatedAt: new Date() })
       .where(eq(organisations.id, id))
       .returning();
     if (!updated) throw new Error("Organisation not found");
+    const organisationMateriallyChanged =
+      before.name !== updated.name || before.website !== updated.website;
+    if (organisationMateriallyChanged) {
+      const linked = await tx
+        .select({ opportunity: opportunities })
+        .from(opportunityOrganisations)
+        .innerJoin(
+          opportunities,
+          eq(opportunities.id, opportunityOrganisations.opportunityId)
+        )
+        .where(eq(opportunityOrganisations.organisationId, id));
+      for (const item of linked)
+        await invalidateOpportunityVerification(
+          tx,
+          item.opportunity,
+          actorUserId,
+          "Organisation identity or website changed.",
+          ["organisation.name", "organisation.website"]
+        );
+    }
     await writeAudit(
       tx,
       actorUserId,
       "organisation.updated",
       "organisation",
       id,
-      { after: updated }
+      {
+        before: { id: before.id, name: before.name, website: before.website },
+        after: { id: updated.id, name: updated.name, website: updated.website },
+        verificationInvalidated: organisationMateriallyChanged,
+      }
     );
     return updated;
   });

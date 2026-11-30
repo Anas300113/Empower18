@@ -67,14 +67,25 @@ export interface SyncResult {
   sourceName: string;
   startedAt: Date;
   completedAt: Date | null;
-  status: "success" | "partial" | "failed";
+  status:
+    | "success"
+    | "partial"
+    | "failed"
+    | "rejected_for_safety"
+    | "skipped";
+  runId?: string;
+  correlationId?: string;
   fetchedCount: number;
   insertedCount: number;
   updatedCount: number;
   skippedCount: number;
+  closedCount?: number;
+  pagesFetched?: number;
   errorCount: number;
   errors: SyncError[];
   warnings: SyncWarning[];
+  safetyDecision?: "allowed" | "blocked" | "not_applicable";
+  safetyReason?: string;
 }
 
 /** A single error encountered during sync */
