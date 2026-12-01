@@ -98,6 +98,7 @@ const opportunityFields = z.object({
   canonicalUrl: z.string().url().max(1024).nullable().optional(),
   verificationEvidence: z.string().trim().max(10000).nullable().optional(),
   nextReviewAt: dateField,
+  classificationNeedsReview: z.boolean().optional(),
   organisationId: z.string().uuid().nullable().optional(),
 });
 
@@ -108,7 +109,7 @@ const sourceChanges = z.object({
   officialUrl: z.string().url().max(512).nullable().optional(),
   apiEndpoint: z.string().url().max(512).nullable().optional(),
   connectorId: z
-    .enum(["greenhouse", "ashby", "lever", "govuk", "workopia"])
+    .enum(["greenhouse", "ashby", "lever", "workopia"])
     .nullable()
     .optional(),
   connectorConfig: z
@@ -182,11 +183,13 @@ function assertPublishable(opportunity: any) {
   if (!opportunity.verificationEvidence) failures.push("verification evidence");
   if (opportunity.minAge == null || opportunity.maxAge == null)
     failures.push("explicit age eligibility");
+  if (opportunity.minAge != null && opportunity.maxAge != null && opportunity.minAge > opportunity.maxAge)
+    failures.push("valid age range");
   if (!opportunity.applicationDeadlineAt && !opportunity.expiresAt)
     failures.push("deadline or rolling expiry");
   if (!opportunity.nextReviewAt) failures.push("next review date");
-  if (opportunity.sourceReliability === "unhealthy")
-    failures.push("healthy source");
+  if (opportunity.sourceReliability !== "healthy") failures.push("healthy source");
+  if (opportunity.classificationNeedsReview) failures.push("classification review");
   if (failures.length)
     throw new TRPCError({
       code: "BAD_REQUEST",

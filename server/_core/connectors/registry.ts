@@ -14,7 +14,6 @@ import type {
 import { GreenhouseConnector } from "./greenhouse";
 import { AshbyConnector } from "./ashby";
 import { LeverConnector } from "./lever";
-import { GovUkConnector } from "./govuk";
 import { WorkopiaConnector } from "./workopia";
 
 const registrations: ConnectorRegistration[] = [
@@ -54,18 +53,6 @@ const registrations: ConnectorRegistration[] = [
     },
     rateLimit: { requestsPerMinute: 100 },
     createConnector: (config?: ConnectorConfig) => new LeverConnector(config),
-  },
-  {
-    id: "govuk",
-    providerName: "GOV.UK Find an Apprenticeship",
-    providerHost: "api.apprenticeships.education.gov.uk",
-    capabilities: {
-      supportsPagination: true,
-      supportsRateLimitHeaders: false,
-      requiresAuth: true,
-    },
-    rateLimit: { requestsPerMinute: 30 },
-    createConnector: (config?: ConnectorConfig) => new GovUkConnector(config),
   },
   {
     id: "workopia",
@@ -112,8 +99,6 @@ export function resolveConnectorConfig(
         return { boardName: process.env.ASHBY_BOARD_NAME };
       case "lever":
         return { company: process.env.LEVER_COMPANY };
-      case "govuk":
-        return { apiKey: process.env.GOVUK_API_KEY };
       default:
         return {};
     }

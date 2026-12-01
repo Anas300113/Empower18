@@ -35,6 +35,7 @@ const listingSchema = z.object({
     .refine(value => {
       const url = new URL(value);
       return (
+        url.protocol === "https:" &&
         url.hostname === "workopia.io" && url.pathname.startsWith("/jobs/")
       );
     }, "Workopia listing URL must use https://workopia.io/jobs/"),
@@ -80,9 +81,13 @@ function parseSalaryRange(salary: string | null | undefined): {
   max: number | null;
 } {
   if (!salary) return { min: null, max: null };
-  const values = [
-    ...salary.replace(/,/g, "").matchAll(/£\s*(\d+(?:\.\d+)?)/g),
-  ].map(match => Number(match[1]));
+  // Only normalize explicit annual salaries. Hourly/weekly/monthly values are
+  // intentionally left as text because guessing an annual multiplier is unsafe.
+  if (/\b(?:per\s+hour|hourly|p\s*\/\s*h|per\s+week|weekly|per\s+month|monthly)\b/i.test(salary))
+    return { min: null, max: null };
+  const values = [...salary.replace(/,/g, "").matchAll(/(?:£\s*)?(\d+(?:\.\d+)?)\s*k?\b/gi)]
+    .map(match => Number(match[1]) * (/k\b/i.test(match[0]) ? 1000 : 1))
+    .filter(value => Number.isFinite(value));
   if (values.length === 0) return { min: null, max: null };
   return { min: values[0], max: values[1] ?? values[0] };
 }

@@ -103,6 +103,7 @@ function toOpportunityValues(
     expiresAt: item.expiresAt ?? null,
     externalApplicationUrl: item.externalApplicationUrl ?? null,
     applicationInstructions: item.applicationInstructions ?? null,
+    classificationNeedsReview: item.classificationNeedsReview ?? false,
     sourceId,
     sourceRecordId: item.sourceRecordId,
     canonicalUrl: item.canonicalUrl,
@@ -144,6 +145,7 @@ function materiallyChanged(
     "externalApplicationUrl",
     "applicationInstructions",
     "canonicalUrl",
+    "classificationNeedsReview",
   ] as const;
   return fields.some(field => {
     const before = existing[field];

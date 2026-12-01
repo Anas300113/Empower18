@@ -364,6 +364,9 @@ export const opportunities = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     verificationEvidence: text("verification_evidence"),
     nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
+    classificationNeedsReview: boolean("classification_needs_review")
+      .notNull()
+      .default(false),
     isPublished: boolean("is_published").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

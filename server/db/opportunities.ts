@@ -524,6 +524,7 @@ const MATERIAL_OPPORTUNITY_FIELDS = [
   "sourceId",
   "sourceRecordId",
   "canonicalUrl",
+  "classificationNeedsReview",
 ] as const;
 
 export function changedMaterialOpportunityFields(
@@ -790,6 +791,15 @@ export async function verifyOpportunity(
       throw new Error("An official source and canonical URL are required");
     if (before.minAge == null || before.maxAge == null)
       throw new Error("Explicit minimum and maximum age are required");
+    if (before.minAge > before.maxAge)
+      throw new Error("Minimum age cannot exceed maximum age");
+    if (before.classificationNeedsReview)
+      throw new Error("Classification must be reviewed before verification");
+    if (
+      (before.applicationDeadlineAt && before.applicationDeadlineAt <= new Date()) ||
+      (before.expiresAt && before.expiresAt <= new Date())
+    )
+      throw new Error("Application deadline or expiry must be in the future");
     if (!before.applicationDeadlineAt && !before.expiresAt)
       throw new Error("A deadline or expiry date is required");
     const [source] = await tx
@@ -797,7 +807,7 @@ export async function verifyOpportunity(
       .from(opportunitySources)
       .where(eq(opportunitySources.id, before.sourceId))
       .limit(1);
-    if (!source?.isActive || source.reliabilityStatus === "unhealthy")
+    if (!source?.isActive || source.reliabilityStatus !== "healthy")
       throw new Error("The opportunity source must be active and healthy");
     const verifiedAt = new Date();
     const [updated] = await tx
@@ -863,7 +873,7 @@ export async function transitionOpportunity(
         .from(opportunitySources)
         .where(eq(opportunitySources.id, before.sourceId))
         .for("update");
-      if (!source?.isActive || source.reliabilityStatus === "unhealthy") {
+      if (!source?.isActive || source.reliabilityStatus !== "healthy") {
         throw new PublicationValidationError(
           "Cannot publish unless the source is active and healthy"
         );
@@ -878,6 +888,10 @@ export async function transitionOpportunity(
         before.nextReviewAt <= new Date() ||
         before.minAge == null ||
         before.maxAge == null ||
+        before.minAge > before.maxAge ||
+        before.classificationNeedsReview ||
+        (before.applicationDeadlineAt && before.applicationDeadlineAt <= new Date()) ||
+        (before.expiresAt && before.expiresAt <= new Date()) ||
         (!before.applicationDeadlineAt && !before.expiresAt)
       ) {
         throw new PublicationValidationError(
@@ -1094,10 +1108,21 @@ export async function updateSource(
     const now = new Date();
     if (input.type === "manual" && input.connectorId)
       throw new Error("Manual sources cannot have an automated connector");
+    const mergedInput = {
+      ...input,
+      ...(input.connectorConfig !== undefined
+        ? {
+            connectorConfig: {
+              ...((before.connectorConfig as Record<string, unknown> | null) ?? {}),
+              ...((input.connectorConfig as Record<string, unknown> | null) ?? {}),
+            },
+          }
+        : {}),
+    };
     const [updated] = await tx
       .update(opportunitySources)
       .set({
-        ...input,
+        ...mergedInput,
         ...(input.type || input.connectorId !== undefined
           ? {
               manualOnly:

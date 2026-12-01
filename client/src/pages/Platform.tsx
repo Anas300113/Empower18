@@ -1855,6 +1855,20 @@ export function Admin() {
     },
     onError: error => toast.error(error.message),
   });
+  const submitForReview = trpc.admin.opportunities.submitForReview.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Opportunity submitted for review.");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const clearClassificationReview = trpc.admin.opportunities.updateDraft.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Classification marked as reviewed.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const transition = trpc.admin.opportunities.approveAndPublish.useMutation({
     onSuccess: () => {
       utils.admin.opportunities.list.invalidate();
@@ -2300,6 +2314,27 @@ export function Admin() {
                         ? `verified ${formatDate(item.verifiedAt)}`
                         : "not verified"}
                     </small>
+                    {item.classificationNeedsReview && (
+                      <>
+                        <small className="admin-warning">
+                          Classification requires administrator review before verification.
+                        </small>
+                        {item.status !== "published" && (
+                          <button
+                            className="button button-outline"
+                            disabled={clearClassificationReview.isPending}
+                            onClick={() =>
+                              clearClassificationReview.mutate({
+                                id: item.id,
+                                changes: { classificationNeedsReview: false },
+                              })
+                            }
+                          >
+                            Mark classification reviewed
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
                   <span className="admin-state">
                     {item.status.replaceAll("_", " ")}
@@ -2313,6 +2348,15 @@ export function Admin() {
                         onClick={() => beginEdit(item)}
                       >
                         Edit
+                      </button>
+                    )}
+                    {item.status === "draft" && (
+                      <button
+                        className="button button-outline"
+                        disabled={submitForReview.isPending}
+                        onClick={() => submitForReview.mutate({ id: item.id })}
+                      >
+                        {submitForReview.isPending ? "Submitting…" : "Submit for review"}
                       </button>
                     )}
                     {item.status === "pending_review" && (
