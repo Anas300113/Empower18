@@ -21,13 +21,22 @@ const listingSchema = z.object({
   id: z.string().min(1),
   source: z.string().optional(),
   company_name: z.string().min(1),
-  company_hi_slug: z.string().optional(),
+  company_hi_slug: z.string().nullable().optional(),
   title: z.string().min(1),
   location: z.string().nullable().optional(),
   skills: z.string().nullable().optional(),
   sponsorship: z.boolean().optional(),
   hot: z.boolean().optional(),
-  date_posted: z.string().datetime({ offset: true }).nullable().optional(),
+  date_posted: z
+    .string()
+    .refine(
+      value =>
+        /^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value),
+      "Workopia date_posted must be an ISO date or datetime"
+    )
+    .nullable()
+    .optional(),
   active: z.boolean().optional(),
   url: z
     .string()
