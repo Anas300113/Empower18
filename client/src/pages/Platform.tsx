@@ -9,7 +9,6 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   Check,
-  ChevronDown,
   Compass,
   ExternalLink,
   FileText,
@@ -558,7 +557,10 @@ export function Explore() {
   const [district, setDistrict] = useState<string | undefined>();
   const [route, setRoute] = useState<string | undefined>();
   const [category, setCategory] = useState<string | undefined>();
-  const [verifiedOnly, setVerifiedOnly] = useState(true);
+  const [type, setType] = useState<string | undefined>();
+  const [sort, setSort] = useState<"closing_soonest" | "newest" | "title">(
+    "closing_soonest"
+  );
   const [page, setPage] = useState(1);
   const filters = trpc.opportunities.filters.useQuery();
   const query = trpc.opportunities.list.useQuery({
@@ -566,9 +568,10 @@ export function Explore() {
     district: district as never,
     route: route as never,
     category,
+    type: type as never,
     page,
     pageSize: 20,
-    sort: "closing_soonest",
+    sort,
   });
   const saved = trpc.opportunities.savedList.useQuery(undefined, {
     enabled: Boolean(user),
@@ -592,6 +595,8 @@ export function Explore() {
     setDistrict(undefined);
     setRoute(undefined);
     setCategory(undefined);
+    setType(undefined);
+    setSort("closing_soonest");
     setPage(1);
   };
   return (
@@ -678,20 +683,37 @@ export function Explore() {
             ))}
           </select>
         </label>
-        <label className="switch-label">
-          <span>Verified listings only</span>
-          <button
-            className={verifiedOnly ? "switch on" : "switch"}
-            onClick={() => setVerifiedOnly(!verifiedOnly)}
-            aria-pressed={verifiedOnly}
-            aria-label="Show verified listings only"
+        <label>
+          <span>Opportunity type</span>
+          <select
+            value={type || ""}
+            onChange={event => {
+              setType(event.target.value || undefined);
+              setPage(1);
+            }}
           >
-            <span />
-          </button>
+            <option value="">All types</option>
+            {filters.data?.types.map(item => (
+              <option key={item} value={item}>
+                {item.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
         </label>
-        <button className="sort-button" aria-label="Sort opportunities">
-          Closing soonest <ChevronDown size={14} />
-        </button>
+        <label>
+          <span>Sort by</span>
+          <select
+            value={sort}
+            onChange={event => {
+              setSort(event.target.value as typeof sort);
+              setPage(1);
+            }}
+          >
+            <option value="closing_soonest">Closing soonest</option>
+            <option value="newest">Newest</option>
+            <option value="title">A–Z</option>
+          </select>
+        </label>
       </div>
       <div className="marketplace-summary">
         <span>
@@ -724,9 +746,7 @@ export function Explore() {
       )}
       {!query.isLoading && !query.isError && (
         <div className="opportunity-list">
-          {query.data?.items
-            .filter(item => !verifiedOnly || item.verificationEvidence)
-            .map(item => {
+          {query.data?.items.map(item => {
               const isSaved = Boolean(
                 saved.data?.some(
                   savedItem => savedItem.opportunityId === item.id
