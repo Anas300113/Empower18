@@ -76,12 +76,69 @@ describe("opportunity connector API contracts", () => {
       salaryMin: 25000,
       requiredSkills: ["Python", "SQL"],
     });
+    expect(result.items[0].applicationOpensAt).toBeNull();
     expect(request).toHaveBeenCalledWith(
       expect.stringContaining(
         "raw.githubusercontent.com/workopia/UK-Graduate-Jobs"
       ),
       expect.objectContaining({ headers: { Accept: "application/json" } })
     );
+  });
+
+  it("preserves salary ranges and flags unknown Workopia classifications", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            meta: {},
+            listings: [
+              {
+                id: "workopia-unknown",
+                company_name: "Example Ltd",
+                title: "Customer Support Specialist",
+                location: "Warwick",
+                active: true,
+                url: "https://workopia.io/jobs/workopia-unknown",
+                tier: "Graduate",
+                salary_display: "£24,000 - £28,500",
+              },
+            ],
+          })
+        )
+      )
+    );
+    const result = await new WorkopiaConnector().fetchOpportunities();
+    expect(result.items[0]).toMatchObject({
+      salaryMin: 24000,
+      salaryMax: 28500,
+      classificationNeedsReview: true,
+      applicationOpensAt: null,
+    });
+  });
+
+  it("rejects Workopia listings outside the approved jobs host and path", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            meta: {},
+            listings: [
+              {
+                id: "bad-url",
+                company_name: "Example Ltd",
+                title: "Apprentice",
+                url: "https://evil.example/jobs/bad-url",
+              },
+            ],
+          })
+        )
+      )
+    );
+    await expect(
+      new WorkopiaConnector().fetchOpportunities()
+    ).rejects.toThrow();
   });
 
   it("requires explicit public identifiers for board connectors", () => {

@@ -29,7 +29,15 @@ const listingSchema = z.object({
   hot: z.boolean().optional(),
   date_posted: z.string().datetime({ offset: true }).nullable().optional(),
   active: z.boolean().optional(),
-  url: z.string().url(),
+  url: z
+    .string()
+    .url()
+    .refine(value => {
+      const url = new URL(value);
+      return (
+        url.hostname === "workopia.io" && url.pathname.startsWith("/jobs/")
+      );
+    }, "Workopia listing URL must use https://workopia.io/jobs/"),
   category: z.string().nullable().optional(),
   tier: z.string().nullable().optional(),
   salary_display: z.string().nullable().optional(),
@@ -42,12 +50,18 @@ const payloadSchema = z.object({
 
 type WorkopiaListing = z.infer<typeof listingSchema>;
 
-function mapType(tier: string | null | undefined, title: string): string {
+function mapType(
+  tier: string | null | undefined,
+  title: string
+): { type: string; needsReview: boolean } {
   const value = `${tier ?? ""} ${title}`.toLowerCase();
-  if (value.includes("apprent")) return "apprenticeship";
-  if (value.includes("intern")) return "internship";
-  if (value.includes("trainee")) return "traineeship";
-  return "full_time";
+  if (value.includes("apprent"))
+    return { type: "apprenticeship", needsReview: false };
+  if (value.includes("intern"))
+    return { type: "internship", needsReview: false };
+  if (value.includes("trainee"))
+    return { type: "traineeship", needsReview: false };
+  return { type: "full_time", needsReview: true };
 }
 
 function mapRoute(
@@ -61,14 +75,20 @@ function mapRoute(
   return null;
 }
 
-function parseSalary(salary: string | null | undefined): number | null {
-  if (!salary) return null;
-  const match = salary.replace(/,/g, "").match(/£\s*(\d+(?:\.\d+)?)/);
-  return match ? Number(match[1]) : null;
+function parseSalaryRange(salary: string | null | undefined): {
+  min: number | null;
+  max: number | null;
+} {
+  if (!salary) return { min: null, max: null };
+  const values = [
+    ...salary.replace(/,/g, "").matchAll(/£\s*(\d+(?:\.\d+)?)/g),
+  ].map(match => Number(match[1]));
+  if (values.length === 0) return { min: null, max: null };
+  return { min: values[0], max: values[1] ?? values[0] };
 }
 
 function toCanonical(listing: WorkopiaListing): CanonicalOpportunity {
-  const type = mapType(listing.tier, listing.title);
+  const mappedType = mapType(listing.tier, listing.title);
   const skills = listing.skills
     ? listing.skills
         .split(",")
@@ -86,8 +106,7 @@ function toCanonical(listing: WorkopiaListing): CanonicalOpportunity {
   ]
     .filter(Boolean)
     .join(" ");
-  const salary = parseSalary(listing.salary_display);
-  const postedAt = listing.date_posted ? new Date(listing.date_posted) : null;
+  const salary = parseSalaryRange(listing.salary_display);
 
   return {
     sourceRecordId: listing.id,
@@ -96,17 +115,17 @@ function toCanonical(listing: WorkopiaListing): CanonicalOpportunity {
     title: listing.title,
     description,
     summary: `${listing.title} — ${listing.company_name}`,
-    type,
+    type: mappedType.type,
     category: listing.category ?? null,
-    route: mapRoute(type, listing.tier),
+    route: mapRoute(mappedType.type, listing.tier),
     location: listing.location ?? null,
     deliveryMethod: null,
     isRemoteEligible: /remote|hybrid/i.test(listing.location ?? ""),
     requiredSkills: skills,
-    salaryMin: salary,
-    salaryMax: salary,
+    salaryMin: salary.min,
+    salaryMax: salary.max,
     compensationText: listing.salary_display ?? null,
-    applicationOpensAt: postedAt,
+    applicationOpensAt: null,
     expiresAt: null,
     applicationInstructions:
       "Confirm the listing is still open on the Workopia application page before applying.",
@@ -114,14 +133,7 @@ function toCanonical(listing: WorkopiaListing): CanonicalOpportunity {
     organisationWebsite: listing.company_hi_slug
       ? `https://workopia.io/hi/companies/${listing.company_hi_slug}`
       : undefined,
-    firstSeenAt: postedAt,
-    lastSeenAt: new Date(),
-    classificationNeedsReview: ![
-      "apprenticeship",
-      "internship",
-      "traineeship",
-      "full_time",
-    ].includes(type),
+    classificationNeedsReview: mappedType.needsReview,
   };
 }
 

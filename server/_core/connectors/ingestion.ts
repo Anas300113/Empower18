@@ -19,8 +19,11 @@ import {
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_PAGE_SIZE = 50;
 
-export function getManualSyncSkipReason(source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">) {
-  if (source.manualOnly || source.type === "manual") return "manual_source" as const;
+export function getManualSyncSkipReason(
+  source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">
+) {
+  if (source.manualOnly || source.type === "manual")
+    return "manual_source" as const;
   if (!source.connectorId) return "manual_only_no_connector" as const;
   return null;
 }
@@ -38,7 +41,12 @@ async function finalizeSyncRun(
   db: any,
   runId: string,
   result: {
-    status: "success" | "partial" | "failed" | "rejected_for_safety" | "skipped";
+    status:
+      | "success"
+      | "partial"
+      | "failed"
+      | "rejected_for_safety"
+      | "skipped";
     completedAt: Date;
     fetchedCount: number;
     insertedCount: number;
@@ -188,6 +196,7 @@ export async function syncOpportunitySource(
   let cursor: string | null | undefined = null;
   let pages = 0;
   let completeTraversal = false;
+  const stagedItems: CanonicalOpportunity[] = [];
 
   try {
     const connector = createConnector(
@@ -217,155 +226,26 @@ export async function syncOpportunitySource(
       pages += 1;
       fetchedCount += page.items.length;
 
-      await db.transaction(async tx => {
-        for (const item of page.items) {
-          if (seenRecordIds.has(item.sourceRecordId)) {
-            skippedCount += 1;
-            continue;
-          }
-          seenRecordIds.add(item.sourceRecordId);
-          const values = toOpportunityValues(source.id, item, new Date());
-          const [existing] = await tx
-            .select()
-            .from(opportunities)
-            .where(
-              and(
-                eq(opportunities.sourceId, source.id),
-                eq(opportunities.sourceRecordId, item.sourceRecordId)
-              )
-            )
-            .limit(1);
-          const [existingOrganisationLink] = existing
-            ? await tx
-                .select({ organisationId: opportunityOrganisations.organisationId })
-                .from(opportunityOrganisations)
-                .where(eq(opportunityOrganisations.opportunityId, existing.id))
-                .limit(1)
-            : [];
-          const [matchedOrganisation] = item.organisationName
-            ? await tx
-                .select()
-                .from(organisations)
-                .where(ilike(organisations.name, item.organisationName))
-                .limit(1)
-            : [];
-          const inserted = await tx
-            .insert(opportunities)
-            .values(values)
-            .onConflictDoNothing({
-              target: [opportunities.sourceId, opportunities.sourceRecordId],
-            })
-            .returning({ id: opportunities.id });
-          if (inserted.length === 1) {
-            if (item.organisationName) {
-              const [organisation] = await tx
-                .select()
-                .from(organisations)
-                .where(ilike(organisations.name, item.organisationName))
-                .limit(1);
-              const [createdOrganisation] = organisation
-                ? [organisation]
-                : await tx
-                    .insert(organisations)
-                    .values({
-                      name: item.organisationName,
-                      website: item.organisationWebsite ?? null,
-                      type: "employer",
-                    })
-                    .returning();
-              await tx.insert(opportunityOrganisations).values({
-                opportunityId: inserted[0].id,
-                organisationId: createdOrganisation.id,
-                role: "employer",
-              });
-            }
-            insertedCount += 1;
-            continue;
-          }
-          await tx
-            .update(opportunities)
-            .set({
-              title: values.title,
-              description: values.description,
-              summary: values.summary,
-              type: values.type,
-              category: values.category,
-              route: values.route,
-              location: values.location,
-              district: values.district,
-              deliveryMethod: values.deliveryMethod,
-              isRemoteEligible: values.isRemoteEligible,
-              minAge: values.minAge,
-              maxAge: values.maxAge,
-              educationRequirements: values.educationRequirements,
-              qualificationRequirements: values.qualificationRequirements,
-              requiredSkills: values.requiredSkills,
-              salaryMin: values.salaryMin,
-              salaryMax: values.salaryMax,
-              compensationText: values.compensationText,
-              applicationOpensAt: values.applicationOpensAt,
-              applicationDeadlineAt: values.applicationDeadlineAt,
-              startDateAt: values.startDateAt,
-              expiresAt: values.expiresAt,
-              externalApplicationUrl: values.externalApplicationUrl,
-              applicationInstructions: values.applicationInstructions,
-              canonicalUrl: values.canonicalUrl,
-              updatedAt: values.updatedAt,
-              ...(existing && (
-                materiallyChanged(existing, values) ||
-                Boolean(matchedOrganisation) &&
-                  existingOrganisationLink?.organisationId !== matchedOrganisation?.id
-              )
-                ? {
-                    status: "pending_review" as const,
-                    isPublished: false,
-                    verifiedBy: null,
-                    verifiedAt: null,
-                    verificationEvidence: null,
-                    nextReviewAt: null,
-                  }
-                : {}),
-              ...(existing && ["closed", "paused"].includes(existing.status)
-                ? {
-                    status: "pending_review" as const,
-                    isPublished: false,
-                  }
-                : {}),
-            })
-            .where(
-              and(
-                eq(opportunities.sourceId, source.id),
-                eq(opportunities.sourceRecordId, item.sourceRecordId)
-              )
-            );
-          updatedCount += 1;
-          if (existing && item.organisationName) {
-            if (matchedOrganisation) {
-              await tx
-                .delete(opportunityOrganisations)
-                .where(eq(opportunityOrganisations.opportunityId, existing.id));
-              await tx.insert(opportunityOrganisations).values({
-                opportunityId: existing.id,
-                organisationId: matchedOrganisation.id,
-                role: "employer",
-              });
-            }
-            if (
-              matchedOrganisation &&
-              existingOrganisationLink?.organisationId !== matchedOrganisation.id
-            ) {
-              const fields = ["organisationId"];
-              await invalidateOpportunityVerification(
-                tx,
-                existing,
-                null,
-                "Employer identity changed in source feed.",
-                fields
-              );
-            }
-          }
+      for (const item of page.items) {
+        if (seenRecordIds.has(item.sourceRecordId)) {
+          skippedCount += 1;
+          continue;
         }
-      });
+        seenRecordIds.add(item.sourceRecordId);
+        if (
+          !item.title.trim() ||
+          !item.description.trim() ||
+          !item.canonicalUrl
+        ) {
+          errors.push({
+            sourceRecordId: item.sourceRecordId,
+            message: "Connector returned an incomplete opportunity record.",
+            fatal: true,
+          });
+          continue;
+        }
+        stagedItems.push(item);
+      }
 
       if (!page.hasMore || !page.nextCursor) {
         cursor = null;
@@ -378,7 +258,13 @@ export async function syncOpportunitySource(
     if (pages >= maxPages && cursor) {
       throw new Error(`Sync exceeded maximum page limit (${maxPages})`);
     }
-    if (!completeTraversal) throw new Error("Source traversal did not complete safely");
+    if (!completeTraversal)
+      throw new Error("Source traversal did not complete safely");
+    if (errors.some(error => error.fatal)) {
+      throw new Error(
+        "Feed validation failed; no opportunity changes were applied."
+      );
+    }
 
     const [baseline] = await db
       .select({ fetchedCount: opportunitySyncRuns.fetchedCount })
@@ -453,6 +339,127 @@ export async function syncOpportunitySource(
 
     const now = new Date();
     await db.transaction(async tx => {
+      for (const item of stagedItems) {
+        const values = toOpportunityValues(source.id, item, now);
+        const [existing] = await tx
+          .select()
+          .from(opportunities)
+          .where(
+            and(
+              eq(opportunities.sourceId, source.id),
+              eq(opportunities.sourceRecordId, item.sourceRecordId)
+            )
+          )
+          .limit(1);
+        const [existingLink] = existing
+          ? await tx
+              .select({
+                organisationId: opportunityOrganisations.organisationId,
+              })
+              .from(opportunityOrganisations)
+              .where(eq(opportunityOrganisations.opportunityId, existing.id))
+              .limit(1)
+          : [];
+        const [organisationByName] = item.organisationName
+          ? await tx
+              .select()
+              .from(organisations)
+              .where(ilike(organisations.name, item.organisationName))
+              .limit(1)
+          : [];
+        const organisation =
+          organisationByName ??
+          (item.organisationName
+            ? (
+                await tx
+                  .insert(organisations)
+                  .values({
+                    name: item.organisationName,
+                    website: item.organisationWebsite ?? null,
+                    type: "employer",
+                  })
+                  .returning()
+              )[0]
+            : null);
+        const existingOrganisation = existingLink?.organisationId
+          ? (
+              await tx
+                .select()
+                .from(organisations)
+                .where(eq(organisations.id, existingLink.organisationId))
+                .limit(1)
+            )[0]
+          : null;
+        const employerChanged = Boolean(
+          existing &&
+            organisation &&
+            (existingLink?.organisationId !== organisation.id ||
+              existingOrganisation?.name !== organisation.name ||
+              (item.organisationWebsite ?? null) !==
+                (existingOrganisation?.website ?? null))
+        );
+        const materialChange = Boolean(
+          existing && (materiallyChanged(existing, values) || employerChanged)
+        );
+        if (!existing) {
+          const [created] = await tx
+            .insert(opportunities)
+            .values(values)
+            .returning({ id: opportunities.id });
+          if (created && organisation)
+            await tx
+              .insert(opportunityOrganisations)
+              .values({
+                opportunityId: created.id,
+                organisationId: organisation.id,
+                role: "employer",
+              });
+          insertedCount += 1;
+        } else {
+          await tx
+            .update(opportunities)
+            .set({
+              ...values,
+              ...(materialChange ||
+              ["closed", "paused"].includes(existing.status)
+                ? {
+                    status: "pending_review" as const,
+                    isPublished: false,
+                    verifiedBy: null,
+                    verifiedAt: null,
+                    verificationEvidence: null,
+                    nextReviewAt: null,
+                  }
+                : {}),
+            })
+            .where(eq(opportunities.id, existing.id));
+          if (
+            organisation &&
+            existingLink?.organisationId !== organisation.id
+          ) {
+            await tx
+              .delete(opportunityOrganisations)
+              .where(eq(opportunityOrganisations.opportunityId, existing.id));
+            await tx
+              .insert(opportunityOrganisations)
+              .values({
+                opportunityId: existing.id,
+                organisationId: organisation.id,
+                role: "employer",
+              });
+          }
+          if (employerChanged)
+            await invalidateOpportunityVerification(
+              tx,
+              existing,
+              null,
+              "Employer identity or website changed in source feed.",
+              ["organisationId"]
+            );
+          updatedCount += 1;
+        }
+      }
+
       if (seenRecordIds.size > 0 || source.legitimateEmptyAllowed) {
         const closed = await tx
           .update(opportunities)

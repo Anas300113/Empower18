@@ -703,11 +703,7 @@ export async function updateDraft(
       .set({
         ...input,
         updatedAt: new Date(),
-        status: invalidates
-          ? "pending_review"
-          : before.status === "pending_review"
-            ? "draft"
-            : before.status,
+        status: invalidates ? "pending_review" : before.status,
         ...(invalidates
           ? {
               isPublished: false,
@@ -769,6 +765,74 @@ export function canTransitionOpportunity(
   return allowed[from].includes(to);
 }
 
+export async function verifyOpportunity(
+  actorUserId: string,
+  id: string,
+  evidence: string,
+  nextReviewAt: Date
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [before] = await tx
+      .select()
+      .from(opportunities)
+      .where(eq(opportunities.id, id))
+      .limit(1);
+    if (!before) throw new Error("Opportunity not found");
+    if (before.status !== "pending_review")
+      throw new Error("Only opportunities pending review can be verified");
+    if (evidence.trim().length < 20)
+      throw new Error("Verification evidence must be at least 20 characters");
+    if (nextReviewAt.getTime() <= Date.now())
+      throw new Error("Next review date must be in the future");
+    if (!before.sourceId || !before.canonicalUrl)
+      throw new Error("An official source and canonical URL are required");
+    if (before.minAge == null || before.maxAge == null)
+      throw new Error("Explicit minimum and maximum age are required");
+    if (!before.applicationDeadlineAt && !before.expiresAt)
+      throw new Error("A deadline or expiry date is required");
+    const [source] = await tx
+      .select()
+      .from(opportunitySources)
+      .where(eq(opportunitySources.id, before.sourceId))
+      .limit(1);
+    if (!source?.isActive || source.reliabilityStatus === "unhealthy")
+      throw new Error("The opportunity source must be active and healthy");
+    const verifiedAt = new Date();
+    const [updated] = await tx
+      .update(opportunities)
+      .set({
+        verificationEvidence: evidence.trim(),
+        nextReviewAt,
+        verifiedBy: actorUserId,
+        verifiedAt,
+        updatedAt: verifiedAt,
+      })
+      .where(eq(opportunities.id, id))
+      .returning();
+    await recordVerificationEvent(
+      tx,
+      updated,
+      actorUserId,
+      "verified",
+      "Administrator recorded fresh verification."
+    );
+    await writeAudit(
+      tx,
+      actorUserId,
+      "opportunity.verified",
+      "opportunity",
+      id,
+      {
+        nextReviewAt,
+        verifiedAt,
+      }
+    );
+    return updated;
+  });
+}
+
 export async function transitionOpportunity(
   actorUserId: string,
   id: string,
@@ -811,6 +875,7 @@ export async function transitionOpportunity(
         !before.verifiedBy ||
         !before.verifiedAt ||
         !before.nextReviewAt ||
+        before.nextReviewAt <= new Date() ||
         before.minAge == null ||
         before.maxAge == null ||
         (!before.applicationDeadlineAt && !before.expiresAt)
@@ -841,6 +906,14 @@ export async function transitionOpportunity(
               verifiedAt: new Date(),
             }
           : {}),
+        ...(before.status === "paused" && to === "pending_review"
+          ? {
+              verifiedBy: null,
+              verifiedAt: null,
+              verificationEvidence: null,
+              nextReviewAt: null,
+            }
+          : {}),
       })
       .where(eq(opportunities.id, id))
       .returning();
@@ -863,7 +936,9 @@ export async function transitionOpportunity(
         before,
         actorUserId,
         "paused",
-        typeof details.reason === "string" ? details.reason : "Paused by administrator."
+        typeof details.reason === "string"
+          ? details.reason
+          : "Paused by administrator."
       );
     else if (to === "closed")
       await recordVerificationEvent(
@@ -871,7 +946,9 @@ export async function transitionOpportunity(
         before,
         actorUserId,
         "closed",
-        typeof details.reason === "string" ? details.reason : "Closed by administrator."
+        typeof details.reason === "string"
+          ? details.reason
+          : "Closed by administrator."
       );
     else if (before.status === "paused" && to === "pending_review")
       await recordVerificationEvent(
@@ -879,7 +956,9 @@ export async function transitionOpportunity(
         before,
         actorUserId,
         "reactivation_requested",
-        typeof details.reason === "string" ? details.reason : "Reactivation requested."
+        typeof details.reason === "string"
+          ? details.reason
+          : "Reactivation requested."
       );
     return updated;
   });
@@ -940,10 +1019,23 @@ export async function expireDueOpportunities(
 export async function listSources() {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  return db
+  const rows = await db
     .select()
     .from(opportunitySources)
     .orderBy(asc(opportunitySources.name));
+  return rows.map(source => ({
+    ...source,
+    connectorConfig: source.connectorConfig
+      ? {
+          configured: true,
+          boardName:
+            (source.connectorConfig as Record<string, unknown>).boardName ??
+            null,
+          company:
+            (source.connectorConfig as Record<string, unknown>).company ?? null,
+        }
+      : null,
+  }));
 }
 
 export async function getSource(id: string) {
@@ -969,7 +1061,8 @@ export async function createSource(
       .insert(opportunitySources)
       .values({
         ...input,
-        manualOnly: input.manualOnly ?? (input.type === "manual" || !input.connectorId),
+        manualOnly:
+          input.manualOnly ?? (input.type === "manual" || !input.connectorId),
       })
       .returning();
     await writeAudit(
@@ -1016,6 +1109,57 @@ export async function updateSource(
       })
       .where(eq(opportunitySources.id, id))
       .returning();
+
+    const materialSourceFields = [
+      "connectorId",
+      "connectorConfig",
+      "officialUrl",
+      "apiEndpoint",
+      "type",
+      "permittedUse",
+      "termsOfServiceUrl",
+      "sourceAuthority",
+      "manualOnly",
+    ].filter(
+      field =>
+        JSON.stringify((before as any)[field]) !==
+        JSON.stringify((updated as any)[field])
+    );
+    if (materialSourceFields.length > 0) {
+      const affected = await tx
+        .update(opportunities)
+        .set({
+          status: "pending_review",
+          isPublished: false,
+          verifiedBy: null,
+          verifiedAt: null,
+          verificationEvidence: null,
+          nextReviewAt: null,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(opportunities.sourceId, id),
+            inArray(opportunities.status, [
+              "draft",
+              "pending_review",
+              "published",
+              "paused",
+            ])
+          )
+        )
+        .returning();
+      for (const opportunity of affected) {
+        await recordVerificationEvent(
+          tx,
+          opportunity,
+          actorUserId,
+          "invalidated",
+          "Material source configuration changed; fresh verification is required.",
+          materialSourceFields
+        );
+      }
+    }
 
     const paused =
       input.isActive === false && before.isActive

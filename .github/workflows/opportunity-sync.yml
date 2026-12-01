@@ -47,4 +47,28 @@ jobs:
             exit 1
           fi
 
-          echo "Opportunity sync completed successfully."
+          python3 - "$response_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          payload = json.loads(Path(sys.argv[1]).read_text())
+          results = payload.get("syncResults")
+          if not isinstance(results, list) or not results:
+              raise SystemExit("No active opportunity sources were synchronized.")
+          bad = [
+              result for result in results
+              if result.get("status") in {"failed", "partial", "rejected_for_safety"}
+          ]
+          if bad:
+              for result in bad:
+                  print(
+                      f"Unsafe sync outcome for {result.get('sourceName', result.get('sourceId'))}: "
+                      f"{result.get('status')} — {result.get('safetyReason', 'see diagnostics')}"
+                  )
+              raise SystemExit(1)
+          skipped = [result for result in results if result.get("status") == "skipped"]
+          if skipped and len(skipped) == len(results):
+              raise SystemExit("Only manual/no-connector sources were found; no automated sync occurred.")
+          print(f"Synchronized {len(results)} configured source(s).")
+          PY

@@ -21,6 +21,7 @@ import {
   transitionOpportunity,
   updateDraft,
   updateOrganisation,
+  verifyOpportunity,
   updateSource,
   WARWICKSHIRE_DISTRICTS,
 } from "../db/opportunities";
@@ -247,6 +248,17 @@ export const adminRouter = router({
       .input(z.object({ id: z.string().uuid() }))
       .mutation(({ ctx, input }) =>
         transitionOpportunity(ctx.user.id, input.id, "pending_review")
+      ),
+    verify: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          evidence: z.string().trim().min(20).max(10000),
+          nextReviewAt: z.coerce.date(),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        verifyOpportunity(ctx.user.id, input.id, input.evidence, input.nextReviewAt)
       ),
     approveAndPublish: adminProcedure
       .input(z.object({ id: z.string().uuid() }))

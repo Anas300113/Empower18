@@ -111,9 +111,7 @@ function PlatformShell({
           </nav>
           <div className="platform-header-accent">
             {displayName && (
-              <span className="user-name">
-                Hello, {displayName}
-              </span>
+              <span className="user-name">Hello, {displayName}</span>
             )}
           </div>
           <div className="platform-header-actions">
@@ -1140,7 +1138,9 @@ function ApplicationTrackerItem({ item }: { item: any }) {
   const [notes, setNotes] = useState(item.notes ?? "");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDueAt, setTaskDueAt] = useState("");
-  const tasks = trpc.applications.tasks.list.useQuery({ applicationId: item.id });
+  const tasks = trpc.applications.tasks.list.useQuery({
+    applicationId: item.id,
+  });
   const events = trpc.applications.events.useQuery({ applicationId: item.id });
   const invalidate = () => {
     utils.applications.list.invalidate();
@@ -1148,15 +1148,26 @@ function ApplicationTrackerItem({ item }: { item: any }) {
     utils.applications.events.invalidate({ applicationId: item.id });
   };
   const updateStage = trpc.applications.updateStage.useMutation({
-    onSuccess: () => { invalidate(); toast.success("Application stage updated."); },
+    onSuccess: () => {
+      invalidate();
+      toast.success("Application stage updated.");
+    },
     onError: error => toast.error(error.message),
   });
   const updateNotes = trpc.applications.updateNotes.useMutation({
-    onSuccess: () => { invalidate(); toast.success("Notes saved."); },
+    onSuccess: () => {
+      invalidate();
+      toast.success("Notes saved.");
+    },
     onError: error => toast.error(error.message),
   });
   const createTask = trpc.applications.tasks.create.useMutation({
-    onSuccess: () => { setTaskTitle(""); setTaskDueAt(""); invalidate(); toast.success("Task added."); },
+    onSuccess: () => {
+      setTaskTitle("");
+      setTaskDueAt("");
+      invalidate();
+      toast.success("Task added.");
+    },
     onError: error => toast.error(error.message),
   });
   const setTaskComplete = trpc.applications.tasks.setComplete.useMutation({
@@ -1165,29 +1176,140 @@ function ApplicationTrackerItem({ item }: { item: any }) {
   });
   return (
     <div className="tracker-row">
-      <div className="tracker-step"><span className={`tracker-dot ${item.stage}`} /><span className="tracker-line" /></div>
+      <div className="tracker-step">
+        <span className={`tracker-dot ${item.stage}`} />
+        <span className="tracker-line" />
+      </div>
       <div className="tracker-main">
         <div className="tracker-heading">
-          <div><h3>{item.opportunity.title}</h3><p>{item.opportunity.location || "Location not supplied"}</p></div>
-          <select aria-label={`Stage for ${item.opportunity.title}`} value={item.stage} disabled={updateStage.isPending} onChange={event => updateStage.mutate({ applicationId: item.id, stage: event.target.value as (typeof applicationStages)[number] })}>
-            {applicationStages.map(stage => <option key={stage} value={stage}>{stage.replaceAll("_", " ")}</option>)}
+          <div>
+            <h3>{item.opportunity.title}</h3>
+            <p>{item.opportunity.location || "Location not supplied"}</p>
+          </div>
+          <select
+            aria-label={`Stage for ${item.opportunity.title}`}
+            value={item.stage}
+            disabled={updateStage.isPending}
+            onChange={event =>
+              updateStage.mutate({
+                applicationId: item.id,
+                stage: event.target.value as (typeof applicationStages)[number],
+              })
+            }
+          >
+            {applicationStages.map(stage => (
+              <option key={stage} value={stage}>
+                {stage.replaceAll("_", " ")}
+              </option>
+            ))}
           </select>
         </div>
         <div className="tracker-meta">
-          <span><CalendarDays size={14} /> {item.opportunity.applicationDeadlineAt ? `Closes ${formatDate(item.opportunity.applicationDeadlineAt)}` : "No closing date supplied"}</span>
-          {item.opportunity.externalApplicationUrl && <a className="text-link" href={item.opportunity.externalApplicationUrl} target="_blank" rel="noreferrer">Open official application <ExternalLink size={14} /></a>}
+          <span>
+            <CalendarDays size={14} />{" "}
+            {item.opportunity.applicationDeadlineAt
+              ? `Closes ${formatDate(item.opportunity.applicationDeadlineAt)}`
+              : "No closing date supplied"}
+          </span>
+          {item.opportunity.externalApplicationUrl && (
+            <a
+              className="text-link"
+              href={item.opportunity.externalApplicationUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open official application <ExternalLink size={14} />
+            </a>
+          )}
         </div>
-        <label className="field-label">Private notes
-          <textarea value={notes} maxLength={5000} onChange={event => setNotes(event.target.value)} placeholder="Keep useful details, questions or preparation notes here." />
+        <label className="field-label">
+          Private notes
+          <textarea
+            value={notes}
+            maxLength={5000}
+            onChange={event => setNotes(event.target.value)}
+            placeholder="Keep useful details, questions or preparation notes here."
+          />
         </label>
-        <button className="button button-outline" disabled={updateNotes.isPending} onClick={() => updateNotes.mutate({ applicationId: item.id, notes: notes.trim() || null })}>Save notes</button>
+        <button
+          className="button button-outline"
+          disabled={updateNotes.isPending}
+          onClick={() =>
+            updateNotes.mutate({
+              applicationId: item.id,
+              notes: notes.trim() || null,
+            })
+          }
+        >
+          Save notes
+        </button>
         <div className="application-tasks">
           <h4>Next steps</h4>
-          {tasks.data?.map(task => <label key={task.id} className="preference-row"><span><input type="checkbox" checked={task.isCompleted} onChange={event => setTaskComplete.mutate({ applicationId: item.id, taskId: task.id, isCompleted: event.target.checked })} /> {task.title}{task.dueAt ? ` — due ${formatDate(task.dueAt)}` : ""}</span></label>)}
-          <div className="settings-fields"><label><span>Task</span><input value={taskTitle} onChange={event => setTaskTitle(event.target.value)} placeholder="e.g. Check closing date" /></label><label><span>Due date</span><input type="date" value={taskDueAt} onChange={event => setTaskDueAt(event.target.value)} /></label></div>
-          <button className="button button-outline" disabled={!taskTitle.trim() || createTask.isPending} onClick={() => createTask.mutate({ applicationId: item.id, title: taskTitle.trim(), dueAt: taskDueAt ? new Date(`${taskDueAt}T12:00:00`) : null })}>Add task</button>
+          {tasks.data?.map(task => (
+            <label key={task.id} className="preference-row">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={task.isCompleted}
+                  onChange={event =>
+                    setTaskComplete.mutate({
+                      applicationId: item.id,
+                      taskId: task.id,
+                      isCompleted: event.target.checked,
+                    })
+                  }
+                />{" "}
+                {task.title}
+                {task.dueAt ? ` — due ${formatDate(task.dueAt)}` : ""}
+              </span>
+            </label>
+          ))}
+          <div className="settings-fields">
+            <label>
+              <span>Task</span>
+              <input
+                value={taskTitle}
+                onChange={event => setTaskTitle(event.target.value)}
+                placeholder="e.g. Check closing date"
+              />
+            </label>
+            <label>
+              <span>Due date</span>
+              <input
+                type="date"
+                value={taskDueAt}
+                onChange={event => setTaskDueAt(event.target.value)}
+              />
+            </label>
+          </div>
+          <button
+            className="button button-outline"
+            disabled={!taskTitle.trim() || createTask.isPending}
+            onClick={() =>
+              createTask.mutate({
+                applicationId: item.id,
+                title: taskTitle.trim(),
+                dueAt: taskDueAt ? new Date(`${taskDueAt}T12:00:00`) : null,
+              })
+            }
+          >
+            Add task
+          </button>
         </div>
-        <div className="application-history"><h4>Stage history</h4>{events.data?.length ? events.data.map(event => <p className="field-hint" key={event.id}>{event.stage.replaceAll("_", " ")} — {formatDate(event.changedAt)}{event.reason ? `: ${event.reason}` : ""}</p>) : <p className="field-hint">No stage history yet.</p>}</div>
+        <div className="application-history">
+          <h4>Stage history</h4>
+          {events.data?.length ? (
+            events.data.map(event => (
+              <p className="field-hint" key={event.id}>
+                {event.stage.replaceAll("_", " ")} —{" "}
+                {formatDate(event.changedAt)}
+                {event.reason ? `: ${event.reason}` : ""}
+              </p>
+            ))
+          ) : (
+            <p className="field-hint">No stage history yet.</p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1250,7 +1372,9 @@ export function Applications() {
       )}
       {applications.data && applications.data.length > 0 && (
         <div className="tracker-list">
-          {applications.data.map(item => <ApplicationTrackerItem key={item.id} item={item} />)}
+          {applications.data.map(item => (
+            <ApplicationTrackerItem key={item.id} item={item} />
+          ))}
         </div>
       )}
       <div className="tracker-note">
@@ -1318,7 +1442,9 @@ export function Tools() {
               </span>
               <h2>{tool.title}</h2>
               <p>{tool.copy}</p>
-              <p className="field-hint">This preparation tool is not available yet.</p>
+              <p className="field-hint">
+                This preparation tool is not available yet.
+              </p>
             </div>
           );
         })}
@@ -1463,7 +1589,10 @@ export function Support() {
           <ShieldCheck size={19} />
           <span>
             <strong>Your safety matters</strong>
-            <small>If you feel unsafe or worried about someone, speak to a trusted adult or contact emergency services.</small>
+            <small>
+              If you feel unsafe or worried about someone, speak to a trusted
+              adult or contact emergency services.
+            </small>
           </span>
         </div>
       </div>
@@ -1474,7 +1603,9 @@ export function Support() {
             <h3>{item.title}</h3>
             <p>{item.description}</p>
             <strong>{item.organisation}</strong>
-            <span className="field-hint">Contact this organisation through its official channels.</span>
+            <span className="field-hint">
+              Contact this organisation through its official channels.
+            </span>
           </div>
         ))}
       </div>
@@ -1490,7 +1621,10 @@ export function Support() {
             no designated safeguarding owner or approved response process.
           </p>
         </div>
-        <span className="field-hint">Speak to a trusted adult or the appropriate emergency service if someone is at immediate risk.</span>
+        <span className="field-hint">
+          Speak to a trusted adult or the appropriate emergency service if
+          someone is at immediate risk.
+        </span>
       </div>
     </PlatformShell>
   );
@@ -1513,8 +1647,13 @@ export function Settings() {
           <section className="settings-section">
             <p className="eyebrow">Profile</p>
             <h2>About you</h2>
-            <p className="field-hint">Profile editing is completed during onboarding. It is not available from this settings page yet.</p>
-            <Link href="/onboarding" className="button button-primary">Review profile <ArrowRight size={16} /></Link>
+            <p className="field-hint">
+              Profile editing is completed during onboarding. It is not
+              available from this settings page yet.
+            </p>
+            <Link href="/onboarding" className="button button-primary">
+              Review profile <ArrowRight size={16} />
+            </Link>
           </section>
           <section className="settings-section">
             <p className="eyebrow">Accessibility</p>
@@ -1574,10 +1713,10 @@ export function Admin() {
   const [description, setDescription] = useState("");
   const [type, setType] = useState("apprenticeship");
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingOpportunity, setEditingOpportunity] = useState<
-    | { id: string; data: Record<string, unknown> }
-    | null
-  >(null);
+  const [editingOpportunity, setEditingOpportunity] = useState<{
+    id: string;
+    data: Record<string, unknown>;
+  } | null>(null);
   const [sourceName, setSourceName] = useState("");
   const [sourceType, setSourceType] = useState<
     "manual" | "api" | "rss" | "web_scrape" | "email_parse"
@@ -1590,6 +1729,15 @@ export function Admin() {
     "unknown" | "healthy" | "degraded" | "unhealthy" | undefined
   >("unknown");
   const [sourceAdministratorOwner, setSourceAdministratorOwner] = useState("");
+  const [sourceConnectorId, setSourceConnectorId] = useState<string | null>(
+    null
+  );
+  const [sourceConnectorConfig, setSourceConnectorConfig] = useState("{}");
+  const [sourceLegitimateEmptyAllowed, setSourceLegitimateEmptyAllowed] =
+    useState(false);
+  const [sourceMinimumFeedCount, setSourceMinimumFeedCount] = useState("");
+  const [sourceMinimumRetentionPercent, setSourceMinimumRetentionPercent] =
+    useState("");
   const [organisationName, setOrganisationName] = useState("");
   const [organisationType, setOrganisationType] = useState<
     | "employer"
@@ -1604,29 +1752,47 @@ export function Admin() {
   const [organisationWebsite, setOrganisationWebsite] = useState("");
   const [organisationDescription, setOrganisationDescription] = useState("");
   const [organisationLocation, setOrganisationLocation] = useState("");
-  const [editingSource, setEditingSource] = useState<| { id: string; data: Record<string, unknown> } | null>(null);
-  const [editingOrganisation, setEditingOrganisation] = useState<| { id: string; data: Record<string, unknown> } | null>(null);
-  const [activeAdminPanel, setActiveAdminPanel] = useState<"opportunities" | "sources" | "organisations" | "audit">("opportunities");
+  const [editingSource, setEditingSource] = useState<{
+    id: string;
+    data: Record<string, unknown>;
+  } | null>(null);
+  const [editingOrganisation, setEditingOrganisation] = useState<{
+    id: string;
+    data: Record<string, unknown>;
+  } | null>(null);
+  const [activeAdminPanel, setActiveAdminPanel] = useState<
+    "opportunities" | "sources" | "organisations" | "audit"
+  >("opportunities");
   const [category, setCategory] = useState<string | null>(null);
   const [route, setRoute] = useState<string | null>(null);
   const [location, setLocation] = useState<string | null>(null);
   const [district, setDistrict] = useState<string | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<string | null>(null);
-  const [isRemoteEligible, setIsRemoteEligible] = useState<boolean | undefined>();
+  const [isRemoteEligible, setIsRemoteEligible] = useState<
+    boolean | undefined
+  >();
   const [minAge, setMinAge] = useState<number | null>(null);
   const [maxAge, setMaxAge] = useState<number | null>(null);
-  const [educationRequirements, setEducationRequirements] = useState<string>("");
-  const [qualificationRequirements, setQualificationRequirements] = useState<string>("");
+  const [educationRequirements, setEducationRequirements] =
+    useState<string>("");
+  const [qualificationRequirements, setQualificationRequirements] =
+    useState<string>("");
   const [requiredSkills, setRequiredSkills] = useState<string[]>([]);
   const [salaryMin, setSalaryMin] = useState<string>("");
   const [salaryMax, setSalaryMax] = useState<string>("");
   const [compensationText, setCompensationText] = useState<string>("");
-  const [applicationInstructions, setApplicationInstructions] = useState<string>("");
+  const [applicationInstructions, setApplicationInstructions] =
+    useState<string>("");
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [sourceRecordId, setSourceRecordId] = useState("");
   const [canonicalUrl, setCanonicalUrl] = useState("");
   const [verificationEvidence, setVerificationEvidence] = useState("");
   const [nextReviewAt, setNextReviewAt] = useState("");
+  const [verificationTarget, setVerificationTarget] = useState<any | null>(
+    null
+  );
+  const [historyTargetId, setHistoryTargetId] = useState<string | null>(null);
+  const [syncRunTargetId, setSyncRunTargetId] = useState<string | null>(null);
   const dashboard = trpc.admin.dashboard.useQuery();
   const list = trpc.admin.opportunities.list.useQuery({
     status: status as never,
@@ -1634,14 +1800,25 @@ export function Admin() {
     pageSize: 50,
   });
   const sources = trpc.admin.sources.list.useQuery();
+  const connectors = trpc.admin.sources.connectors.useQuery();
   const syncRuns = trpc.admin.sources.syncRuns.useQuery({ limit: 20 });
   const organisations = trpc.admin.organisations.list.useQuery();
   const audit = trpc.admin.audit.list.useQuery({ limit: 50 });
+  const verificationHistory =
+    trpc.admin.opportunities.verificationHistory.useQuery(
+      { id: historyTargetId as string, limit: 50 },
+      { enabled: Boolean(historyTargetId) }
+    );
+  const syncRunDetail = trpc.admin.sources.syncRun.useQuery(
+    { id: syncRunTargetId as string },
+    { enabled: Boolean(syncRunTargetId) }
+  );
   const utils = trpc.useUtils();
   const refreshAdmin = () => {
     utils.admin.opportunities.list.invalidate();
     utils.admin.dashboard.invalidate();
     utils.admin.sources.list.invalidate();
+    utils.admin.sources.connectors.invalidate();
     utils.admin.sources.syncRuns.invalidate();
     utils.admin.organisations.list.invalidate();
     utils.admin.audit.list.invalidate();
@@ -1656,6 +1833,11 @@ export function Admin() {
     setCanonicalUrl("");
     setVerificationEvidence("");
     setNextReviewAt("");
+    setSourceConnectorId(null);
+    setSourceConnectorConfig("{}");
+    setSourceLegitimateEmptyAllowed(false);
+    setSourceMinimumFeedCount("");
+    setSourceMinimumRetentionPercent("");
   };
   const createDraft = trpc.admin.opportunities.createDraft.useMutation({
     onSuccess: () => {
@@ -1678,6 +1860,18 @@ export function Admin() {
       utils.admin.opportunities.list.invalidate();
       utils.admin.dashboard.invalidate();
       toast.success("Opportunity published after verification checks.");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const verify = trpc.admin.opportunities.verify.useMutation({
+    onSuccess: () => {
+      setVerificationTarget(null);
+      setVerificationEvidence("");
+      setNextReviewAt("");
+      refreshAdmin();
+      toast.success(
+        "Opportunity verified; publication checks are now available."
+      );
     },
     onError: error => toast.error(error.message),
   });
@@ -1714,9 +1908,28 @@ export function Admin() {
       onError: error => toast.error(error.message),
     });
   const syncSources = trpc.admin.sources.sync.useMutation({
-    onSuccess: () => {
+    onSuccess: (results: any[]) => {
       refreshAdmin();
-      toast.success("Source sync completed; review its diagnostic run.");
+      if (!results.length) {
+        toast.error(
+          "No active sources are configured; no synchronization occurred."
+        );
+        return;
+      }
+      const failed = results.filter(result =>
+        ["failed", "partial", "rejected_for_safety"].includes(result.status)
+      );
+      if (failed.length) {
+        toast.error(
+          `${failed.length} source sync(s) failed or were rejected; review diagnostics.`
+        );
+      } else if (results.every(result => result.status === "skipped")) {
+        toast.warning(
+          "Only manual or unconfigured sources were found; no automated ingestion occurred."
+        );
+      } else {
+        toast.success("Source sync completed; review its diagnostic run.");
+      }
     },
     onError: error => toast.error(error.message),
   });
@@ -1786,7 +1999,9 @@ export function Admin() {
     if (typeof value === "object") {
       const obj = value as Record<string, unknown>;
       return Object.entries(obj)
-        .map(([k, v]) => `  ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
+        .map(
+          ([k, v]) => `  ${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`
+        )
         .join("\n");
     }
     return String(value);
@@ -1817,7 +2032,9 @@ export function Admin() {
     setCanonicalUrl(item.canonicalUrl ?? "");
     setVerificationEvidence(item.verificationEvidence ?? "");
     setNextReviewAt(
-      item.nextReviewAt ? new Date(item.nextReviewAt).toISOString().slice(0, 10) : ""
+      item.nextReviewAt
+        ? new Date(item.nextReviewAt).toISOString().slice(0, 10)
+        : ""
     );
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -1845,7 +2062,15 @@ export function Admin() {
                     ? "admin-nav-link active"
                     : "admin-nav-link"
                 }
-                onClick={() => setActiveAdminPanel(item.href as "opportunities" | "sources" | "organisations" | "audit")}
+                onClick={() =>
+                  setActiveAdminPanel(
+                    item.href as
+                      | "opportunities"
+                      | "sources"
+                      | "organisations"
+                      | "audit"
+                  )
+                }
               >
                 <Icon size={16} />
                 {item.label}
@@ -1936,7 +2161,8 @@ export function Admin() {
                     <option value="">Select a source</option>
                     {sources.data?.map(source => (
                       <option key={source.id} value={source.id}>
-                        {source.name}{source.manualOnly ? " (manual)" : ""}
+                        {source.name}
+                        {source.manualOnly ? " (manual)" : ""}
                       </option>
                     ))}
                   </select>
@@ -1963,7 +2189,9 @@ export function Admin() {
                   <textarea
                     required={Boolean(editingId)}
                     value={verificationEvidence}
-                    onChange={event => setVerificationEvidence(event.target.value)}
+                    onChange={event =>
+                      setVerificationEvidence(event.target.value)
+                    }
                     rows={3}
                     placeholder="What was checked, when, and against which official source?"
                   />
@@ -2005,13 +2233,72 @@ export function Admin() {
               {list.isLoading && (
                 <p className="field-hint">Loading content queue…</p>
               )}
+              {verificationTarget && (
+                <form
+                  className="admin-subpanel"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    verify.mutate({
+                      id: verificationTarget.id,
+                      evidence: verificationEvidence,
+                      nextReviewAt: new Date(`${nextReviewAt}T23:59:59Z`),
+                    });
+                  }}
+                >
+                  <div className="section-header">
+                    <h3>Verify: {verificationTarget.title}</h3>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setVerificationTarget(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <label>
+                    <span>
+                      Evidence (what was checked and against which source)
+                    </span>
+                    <textarea
+                      required
+                      minLength={20}
+                      value={verificationEvidence}
+                      onChange={event =>
+                        setVerificationEvidence(event.target.value)
+                      }
+                      rows={4}
+                    />
+                  </label>
+                  <label>
+                    <span>Next review date</span>
+                    <input
+                      required
+                      type="date"
+                      min={new Date(Date.now() + 86400000)
+                        .toISOString()
+                        .slice(0, 10)}
+                      value={nextReviewAt}
+                      onChange={event => setNextReviewAt(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    className="button button-primary"
+                    disabled={verify.isPending}
+                  >
+                    {verify.isPending ? "Verifying…" : "Record verification"}
+                  </button>
+                </form>
+              )}
               {list.data?.map(item => (
                 <div className="admin-row" key={item.id}>
                   <div>
                     <strong>{item.title}</strong>
                     <small>
                       {item.organisationName || "Organisation not supplied"} ·{" "}
-                      {item.status}
+                      {item.status} ·{" "}
+                      {item.verifiedAt
+                        ? `verified ${formatDate(item.verifiedAt)}`
+                        : "not verified"}
                     </small>
                   </div>
                   <span className="admin-state">
@@ -2032,6 +2319,17 @@ export function Admin() {
                       <>
                         <button
                           className="button button-outline"
+                          onClick={() => {
+                            setVerificationTarget(item);
+                            setVerificationEvidence("");
+                            setNextReviewAt("");
+                          }}
+                        >
+                          Verify
+                        </button>
+                        <button
+                          className="button button-outline"
+                          disabled={!item.verifiedAt}
                           onClick={() => {
                             if (
                               window.confirm(
@@ -2062,10 +2360,15 @@ export function Admin() {
                       <button
                         className="button button-outline"
                         onClick={() => {
-                          if (window.confirm("Pause this opportunity and require fresh verification before republishing?"))
+                          if (
+                            window.confirm(
+                              "Pause this opportunity and require fresh verification before republishing?"
+                            )
+                          )
                             pause.mutate({
                               id: item.id,
-                              reason: "Paused by administrator for fresh verification.",
+                              reason:
+                                "Paused by administrator for fresh verification.",
                             });
                         }}
                       >
@@ -2078,7 +2381,8 @@ export function Admin() {
                         onClick={() =>
                           reactivateForReview.mutate({
                             id: item.id,
-                            reason: "Reactivated for fresh verification review.",
+                            reason:
+                              "Reactivated for fresh verification review.",
                           })
                         }
                       >
@@ -2100,7 +2404,39 @@ export function Admin() {
                         <X size={16} />
                       </button>
                     )}
+                    <button
+                      className="button button-quiet"
+                      onClick={() =>
+                        setHistoryTargetId(
+                          historyTargetId === item.id ? null : item.id
+                        )
+                      }
+                    >
+                      {historyTargetId === item.id ? "Hide history" : "History"}
+                    </button>
                   </div>
+                  {historyTargetId === item.id && (
+                    <div
+                      className="admin-subpanel"
+                      style={{ gridColumn: "1 / -1" }}
+                    >
+                      {verificationHistory.isLoading && (
+                        <p className="field-hint">
+                          Loading verification history…
+                        </p>
+                      )}
+                      {verificationHistory.data?.map(event => (
+                        <div key={event.id} className="audit-changes">
+                          <strong>{event.event.replaceAll("_", " ")}</strong>
+                          <small>
+                            {formatDate(event.createdAt)} ·{" "}
+                            {event.actorUserId?.slice(0, 8) || "deleted user"}
+                          </small>
+                          {event.reason && <p>{event.reason}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
               {!list.isLoading && list.data?.length === 0 && (
@@ -2135,6 +2471,15 @@ export function Admin() {
                 className="settings-fields"
                 onSubmit={event => {
                   event.preventDefault();
+                  let connectorConfig: Record<string, string> | null = null;
+                  try {
+                    connectorConfig = sourceConnectorConfig.trim()
+                      ? JSON.parse(sourceConnectorConfig)
+                      : null;
+                  } catch {
+                    toast.error("Connector configuration must be valid JSON.");
+                    return;
+                  }
                   createSource.mutate({
                     name: sourceName,
                     type: sourceType,
@@ -2144,6 +2489,16 @@ export function Admin() {
                     retrievalSchedule: sourceRetrievalSchedule || null,
                     reliabilityStatus: sourceReliabilityStatus,
                     administratorOwner: sourceAdministratorOwner || null,
+                    connectorId: sourceConnectorId as never,
+                    connectorConfig,
+                    manualOnly: sourceType === "manual" || !sourceConnectorId,
+                    legitimateEmptyAllowed: sourceLegitimateEmptyAllowed,
+                    minimumFeedCount: sourceMinimumFeedCount
+                      ? Number(sourceMinimumFeedCount)
+                      : null,
+                    minimumRetentionPercent: sourceMinimumRetentionPercent
+                      ? Number(sourceMinimumRetentionPercent)
+                      : null,
                   });
                 }}
               >
@@ -2169,6 +2524,68 @@ export function Admin() {
                     <option value="email_parse">Email</option>
                     <option value="web_scrape">Web retrieval</option>
                   </select>
+                </label>
+                <label>
+                  <span>Automated connector</span>
+                  <select
+                    value={sourceConnectorId ?? ""}
+                    onChange={event =>
+                      setSourceConnectorId(event.target.value || null)
+                    }
+                    disabled={sourceType === "manual"}
+                  >
+                    <option value="">Manual / no connector</option>
+                    {connectors.data?.map(connector => (
+                      <option key={connector.id} value={connector.id}>
+                        {connector.providerName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Minimum feed count</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={sourceMinimumFeedCount}
+                    onChange={event =>
+                      setSourceMinimumFeedCount(event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  <span>Minimum retention (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={sourceMinimumRetentionPercent}
+                    onChange={event =>
+                      setSourceMinimumRetentionPercent(event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  <span>Connector configuration JSON</span>
+                  <textarea
+                    value={sourceConnectorConfig}
+                    onChange={event =>
+                      setSourceConnectorConfig(event.target.value)
+                    }
+                    rows={2}
+                    placeholder="{}"
+                    disabled={!sourceConnectorId}
+                  />
+                </label>
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={sourceLegitimateEmptyAllowed}
+                    onChange={event =>
+                      setSourceLegitimateEmptyAllowed(event.target.checked)
+                    }
+                  />
+                  <span>Allow a legitimately empty feed</span>
                 </label>
                 <label style={{ gridColumn: "1 / -1" }}>
                   <span>Official URL</span>
@@ -2216,7 +2633,13 @@ export function Admin() {
                   <select
                     value={sourceReliabilityStatus || "unknown"}
                     onChange={event =>
-                      setSourceReliabilityStatus(event.target.value as "unknown" | "healthy" | "degraded" | "unhealthy")
+                      setSourceReliabilityStatus(
+                        event.target.value as
+                          | "unknown"
+                          | "healthy"
+                          | "degraded"
+                          | "unhealthy"
+                      )
                     }
                   >
                     <option value="unknown">Unknown</option>
@@ -2248,7 +2671,13 @@ export function Admin() {
                   <div>
                     <strong>{source.name}</strong>
                     <small>
-                      {source.type} · {source.manualOnly ? "manual only" : source.connectorId || "no connector"} · {source.reliabilityStatus}
+                      {source.type} ·{" "}
+                      {source.manualOnly
+                        ? "manual only"
+                        : source.connectorId || "no connector"}{" "}
+                      · {source.reliabilityStatus} · minimum{" "}
+                      {source.minimumFeedCount ?? 0}, retention{" "}
+                      {source.minimumRetentionPercent ?? 0}%
                     </small>
                   </div>
                   <span className="admin-state">
@@ -2279,22 +2708,64 @@ export function Admin() {
               <div className="admin-subpanel" style={{ marginTop: "1rem" }}>
                 <div className="section-header">
                   <h3>Persistent sync diagnostics</h3>
-                  <span className="field-hint">Sensitive diagnostics are redacted.</span>
+                  <span className="field-hint">
+                    Sensitive diagnostics are redacted.
+                  </span>
                 </div>
-                {syncRuns.isLoading && <p className="field-hint">Loading sync history…</p>}
+                {syncRuns.isLoading && (
+                  <p className="field-hint">Loading sync history…</p>
+                )}
                 {syncRuns.data?.map(run => (
-                  <div className="admin-row" key={run.id}>
+                  <button
+                    className="admin-row"
+                    key={run.id}
+                    type="button"
+                    onClick={() =>
+                      setSyncRunTargetId(
+                        syncRunTargetId === run.id ? null : run.id
+                      )
+                    }
+                  >
                     <div>
                       <strong>{run.sourceId || "All active sources"}</strong>
                       <small>
-                        {run.status} · {formatDate(run.startedAt)} · {run.fetchedCount} fetched, {run.insertedCount} inserted, {run.closedCount} closed
+                        {run.status} · {formatDate(run.startedAt)} ·{" "}
+                        {run.fetchedCount} fetched, {run.insertedCount}{" "}
+                        inserted, {run.closedCount} closed
                       </small>
                     </div>
-                    <span className="admin-state">{run.correlationId?.slice(0, 8) || "no id"}</span>
-                  </div>
+                    <span className="admin-state">
+                      {run.correlationId?.slice(0, 8) || "no id"}
+                    </span>
+                  </button>
                 ))}
+                {syncRunDetail.data && (
+                  <div className="admin-subpanel">
+                    <strong>Run details: {syncRunDetail.data.status}</strong>
+                    <p className="field-hint">
+                      Pages {syncRunDetail.data.pagesFetched} · errors{" "}
+                      {syncRunDetail.data.errorCount} · safety{" "}
+                      {syncRunDetail.data.safetyDecision || "not recorded"}
+                    </p>
+                    {syncRunDetail.data.safetyReason && (
+                      <p>{syncRunDetail.data.safetyReason}</p>
+                    )}
+                    {!!(syncRunDetail.data.warnings as any[])?.length && (
+                      <pre>
+                        {JSON.stringify(syncRunDetail.data.warnings, null, 2)}
+                      </pre>
+                    )}
+                    {!!(syncRunDetail.data.errors as any[])?.length && (
+                      <pre>
+                        {JSON.stringify(syncRunDetail.data.errors, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                )}
                 {!syncRuns.isLoading && syncRuns.data?.length === 0 && (
-                  <p className="field-hint">No synchronization runs recorded yet.</p>
+                  <p className="field-hint">
+                    No synchronization runs recorded yet.
+                  </p>
                 )}
               </div>
             </div>
@@ -2332,7 +2803,7 @@ export function Admin() {
                   <select
                     value={organisationType || ""}
                     onChange={event =>
-                      setOrganisationType(event.target.value as any || null)
+                      setOrganisationType((event.target.value as any) || null)
                     }
                   >
                     <option value="">Select type</option>
@@ -2351,7 +2822,9 @@ export function Admin() {
                   <input
                     type="url"
                     value={organisationWebsite}
-                    onChange={event => setOrganisationWebsite(event.target.value)}
+                    onChange={event =>
+                      setOrganisationWebsite(event.target.value)
+                    }
                     placeholder="https://…"
                   />
                 </label>
@@ -2370,7 +2843,9 @@ export function Admin() {
                   <span>Location</span>
                   <input
                     value={organisationLocation}
-                    onChange={event => setOrganisationLocation(event.target.value)}
+                    onChange={event =>
+                      setOrganisationLocation(event.target.value)
+                    }
                     placeholder="City / area"
                   />
                 </label>
@@ -2411,40 +2886,44 @@ export function Admin() {
               <p className="field-hint">Loading audit history…</p>
             )}
             {audit.data?.map(entry => {
-            const details = entry.details as Record<string, unknown> | null;
-            const before = details?.before as Record<string, unknown> | undefined;
-            const after = details?.after as Record<string, unknown> | undefined;
-            const hasChanges = before !== undefined || after !== undefined;
-            return (
-              <div className="admin-row" key={entry.id}>
-                <div>
-                  <strong>{entry.action.replaceAll(".", " ")}</strong>
-                  <small>
-                    {entry.targetType} · {formatDate(entry.createdAt)}
-                  </small>
-                  {hasChanges && (
-                    <div className="audit-changes">
-                      {before && (
-                        <div className="audit-before">
-                          <small>Before:</small>
-                          <pre>{formatAuditDiff(before)}</pre>
-                        </div>
-                      )}
-                      {after && (
-                        <div className="audit-after">
-                          <small>After:</small>
-                          <pre>{formatAuditDiff(after)}</pre>
-                        </div>
-                      )}
-                    </div>
-                  )}
+              const details = entry.details as Record<string, unknown> | null;
+              const before = details?.before as
+                | Record<string, unknown>
+                | undefined;
+              const after = details?.after as
+                | Record<string, unknown>
+                | undefined;
+              const hasChanges = before !== undefined || after !== undefined;
+              return (
+                <div className="admin-row" key={entry.id}>
+                  <div>
+                    <strong>{entry.action.replaceAll(".", " ")}</strong>
+                    <small>
+                      {entry.targetType} · {formatDate(entry.createdAt)}
+                    </small>
+                    {hasChanges && (
+                      <div className="audit-changes">
+                        {before && (
+                          <div className="audit-before">
+                            <small>Before:</small>
+                            <pre>{formatAuditDiff(before)}</pre>
+                          </div>
+                        )}
+                        {after && (
+                          <div className="audit-after">
+                            <small>After:</small>
+                            <pre>{formatAuditDiff(after)}</pre>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span className="admin-state">
+                    {auditActorLabel(entry.actorUserId)}
+                  </span>
                 </div>
-                <span className="admin-state">
-                  {auditActorLabel(entry.actorUserId)}
-                </span>
-              </div>
-            );
-          })}
+              );
+            })}
             {audit.data?.length === 0 && (
               <p className="field-hint">
                 No administrative actions have been recorded yet.
