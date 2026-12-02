@@ -29,8 +29,11 @@ jobs:
 
           response_file="$RUNNER_TEMP/opportunity-sync-response.json"
           http_status="$({
-            curl --silent --show-error --retry 3 --retry-delay 5 \
-              --connect-timeout 15 --max-time 120 \
+            # This endpoint performs a full validated atomic reconciliation. Do
+            # not retry a POST after a client timeout: the server may still be
+            # ingesting the feed, and a second request would be duplicate work.
+            curl --silent --show-error --retry 0 \
+              --connect-timeout 15 --max-time 600 \
               --request POST \
               --header "Authorization: Bearer $SYNC_SECRET" \
               --header "Content-Type: application/json" \
