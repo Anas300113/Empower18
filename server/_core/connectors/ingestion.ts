@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
 import {
   opportunities,
   opportunityOrganisations,
@@ -340,62 +340,62 @@ export async function syncOpportunitySource(
     }
 
     const now = new Date();
+    const existingRows = await db
+      .select()
+      .from(opportunities)
+      .where(eq(opportunities.sourceId, source.id));
+    const existingByRecordId = new Map(
+      existingRows.map(existing => [existing.sourceRecordId, existing])
+    );
     await db.transaction(async tx => {
+      const existingIds = existingRows.map(existing => existing.id);
+      const existingLinks = existingIds.length
+        ? await tx
+            .select({
+              opportunityId: opportunityOrganisations.opportunityId,
+              organisationId: opportunityOrganisations.organisationId,
+            })
+            .from(opportunityOrganisations)
+            .where(inArray(opportunityOrganisations.opportunityId, existingIds))
+        : [];
+      const linkByOpportunityId = new Map(
+        existingLinks.map(link => [link.opportunityId, link.organisationId])
+      );
+      const organisationCache = new Map<string, (typeof organisations)["$inferSelect"]>();
+      const existingOrganisations = await tx.select().from(organisations);
+      for (const organisation of existingOrganisations)
+        organisationCache.set(organisation.name.toLowerCase(), organisation);
+
       for (const item of stagedItems) {
         const values = toOpportunityValues(source.id, item, now);
-        const [existing] = await tx
-          .select()
-          .from(opportunities)
-          .where(
-            and(
-              eq(opportunities.sourceId, source.id),
-              eq(opportunities.sourceRecordId, item.sourceRecordId)
-            )
-          )
-          .limit(1);
-        const [existingLink] = existing
-          ? await tx
-              .select({
-                organisationId: opportunityOrganisations.organisationId,
-              })
-              .from(opportunityOrganisations)
-              .where(eq(opportunityOrganisations.opportunityId, existing.id))
-              .limit(1)
-          : [];
-        const [organisationByName] = item.organisationName
-          ? await tx
-              .select()
-              .from(organisations)
-              .where(ilike(organisations.name, item.organisationName))
-              .limit(1)
-          : [];
-        const organisation =
-          organisationByName ??
-          (item.organisationName
-            ? (
-                await tx
-                  .insert(organisations)
-                  .values({
-                    name: item.organisationName,
-                    website: item.organisationWebsite ?? null,
-                    type: "employer",
-                  })
-                  .returning()
-              )[0]
-            : null);
-        const existingOrganisation = existingLink?.organisationId
-          ? (
-              await tx
-                .select()
-                .from(organisations)
-                .where(eq(organisations.id, existingLink.organisationId))
-                .limit(1)
-            )[0]
+        const existing = existingByRecordId.get(item.sourceRecordId);
+        const existingLinkId = existing
+          ? linkByOpportunityId.get(existing.id)
+          : undefined;
+        const existingOrganisation = existingLinkId
+          ? existingOrganisations.find(item => item.id === existingLinkId) ?? null
           : null;
+        let organisation = item.organisationName
+          ? organisationCache.get(item.organisationName.toLowerCase()) ?? null
+          : null;
+        if (!organisation && item.organisationName) {
+          organisation = (
+            await tx
+              .insert(organisations)
+              .values({
+                name: item.organisationName,
+                website: item.organisationWebsite ?? null,
+                type: "employer",
+              })
+              .returning()
+          )[0] ?? null;
+          if (organisation)
+            organisationCache.set(organisation.name.toLowerCase(), organisation);
+        }
         const employerChanged = Boolean(
           existing &&
             organisation &&
-            (existingLink?.organisationId !== organisation.id ||
+            (existingLinkId !== organisation.id ||
               existingOrganisation?.name !== organisation.name ||
               (item.organisationWebsite ?? null) !==
                 (existingOrganisation?.website ?? null))
@@ -437,7 +437,7 @@ export async function syncOpportunitySource(
             .where(eq(opportunities.id, existing.id));
           if (
             organisation &&
-            existingLink?.organisationId !== organisation.id
+            existingLinkId !== organisation.id
           ) {
             await tx
               .delete(opportunityOrganisations)
