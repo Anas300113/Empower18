@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, notInArray } from "drizzle-orm";
 import {
   opportunities,
   opportunityOrganisations,
@@ -599,6 +599,42 @@ export async function syncActiveOpportunitySources(options?: {
 
   const results = [];
   for (const source of selected) {
+    const [activeRun] = await db
+      .select({ id: opportunitySyncRuns.id, startedAt: opportunitySyncRuns.startedAt })
+      .from(opportunitySyncRuns)
+      .where(
+        and(
+          eq(opportunitySyncRuns.sourceId, source.id),
+          eq(opportunitySyncRuns.status, "running"),
+          gt(
+            opportunitySyncRuns.startedAt,
+            new Date(Date.now() - 15 * 60 * 1000)
+          )
+        )
+      )
+      .orderBy(desc(opportunitySyncRuns.startedAt))
+      .limit(1);
+    if (activeRun) {
+      results.push({
+        sourceId: source.id,
+        sourceName: source.name,
+        status: "skipped" as const,
+        startedAt: new Date(),
+        completedAt: new Date(),
+        fetchedCount: 0,
+        insertedCount: 0,
+        updatedCount: 0,
+        skippedCount: 0,
+        closedCount: 0,
+        pagesFetched: 0,
+        errorCount: 0,
+        errors: [],
+        warnings: [{ message: `Sync already running (${activeRun.id}).` }],
+        safetyDecision: "not_applicable" as const,
+        safetyReason: "concurrent_sync",
+      });
+      continue;
+    }
     const manualSkipReason = getManualSyncSkipReason(source);
     if (manualSkipReason) {
       const startedAt = new Date();

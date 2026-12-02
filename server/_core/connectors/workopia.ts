@@ -166,7 +166,10 @@ export class WorkopiaConnector implements OpportunityConnector {
 
   async healthCheck() {
     try {
-      const response = await fetch(WORKOPIA_URL, { method: "HEAD" });
+      const response = await fetch(WORKOPIA_URL, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(15_000),
+      });
       return {
         ok: response.ok,
         message: `${response.status} ${response.statusText}`,
@@ -188,6 +191,7 @@ export class WorkopiaConnector implements OpportunityConnector {
     }
     const response = await fetch(WORKOPIA_URL, {
       headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) {
       throw new Error(`Workopia listings request failed: ${response.status}`);
