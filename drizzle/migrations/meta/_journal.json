@@ -106,6 +106,13 @@
       "when": 1795299400000,
       "tag": "0014_opportunity_classification_review",
       "breakpoints": false
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795299500000,
+      "tag": "0015_one_running_opportunity_sync_per_source",
+      "breakpoints": false
     }
   ]
 }

@@ -43,6 +43,14 @@ function redactDiagnostic(value: unknown) {
     .slice(0, 500);
 }
 
+function isUniqueViolation(value: unknown) {
+  const error = value as {
+    code?: unknown;
+    cause?: { code?: unknown };
+  } | null;
+  return error?.code === "23505" || error?.cause?.code === "23505";
+}
+
 async function finalizeSyncRun(
   db: any,
   runId: string,
@@ -182,16 +190,41 @@ export async function syncOpportunitySource(
 
   const startedAt = new Date();
   const correlationId = options.correlationId ?? crypto.randomUUID();
-  const [run] = await db
-    .insert(opportunitySyncRuns)
-    .values({
+  let run: { id: string } | undefined;
+  try {
+    [run] = await db
+      .insert(opportunitySyncRuns)
+      .values({
+        sourceId: source.id,
+        initiatedBy: options.initiatedBy ?? null,
+        correlationId,
+        status: "running",
+        startedAt,
+      })
+      .returning({ id: opportunitySyncRuns.id });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    const completedAt = new Date();
+    return {
       sourceId: source.id,
-      initiatedBy: options.initiatedBy ?? null,
-      correlationId,
-      status: "running",
+      sourceName: source.name,
       startedAt,
-    })
-    .returning({ id: opportunitySyncRuns.id });
+      completedAt,
+      status: "skipped",
+      fetchedCount: 0,
+      insertedCount: 0,
+      updatedCount: 0,
+      skippedCount: 0,
+      closedCount: 0,
+      pagesFetched: 0,
+      errorCount: 0,
+      errors: [],
+      warnings: [{ message: "A sync for this source is already running." }],
+      safetyDecision: "not_applicable",
+      safetyReason: "concurrent_sync",
+    } satisfies SyncResult;
+  }
+  if (!run) throw new Error("Sync run was not created");
   const runId = run.id;
   const errors: SyncResult["errors"] = [];
   const warnings: SyncResult["warnings"] = [];
