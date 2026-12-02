@@ -29,7 +29,13 @@ export function getManualSyncSkipReason(
 }
 
 function redactDiagnostic(value: unknown) {
-  const message = value instanceof Error ? value.message : String(value);
+  const error = value as { message?: unknown; cause?: { message?: unknown; code?: unknown } };
+  const message =
+    typeof error?.cause?.message === "string"
+      ? `${error.cause.code ?? "database_error"}: ${error.cause.message}`
+      : value instanceof Error
+        ? value.message
+        : String(value);
   return message
     .replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi, "[redacted database URL]")
     .replace(/(password|secret|token|key)([=:])\s*[^\s,;]+/gi, "$1$2[redacted]")
@@ -365,6 +371,28 @@ export async function syncOpportunitySource(
       const existingOrganisations = await tx.select().from(organisations);
       for (const organisation of existingOrganisations)
         organisationCache.set(organisation.name.toLowerCase(), organisation);
+      const newOrganisationValues = Array.from(
+        new Map(
+          stagedItems
+            .filter(item => item.organisationName)
+            .map(item => [
+              item.organisationName!.toLowerCase(),
+              {
+                name: item.organisationName!,
+                website: item.organisationWebsite ?? null,
+                type: "employer" as const,
+              },
+            ])
+        ).values()
+      ).filter(value => !organisationCache.has(value.name.toLowerCase()));
+      if (newOrganisationValues.length) {
+        const createdOrganisations = await tx
+          .insert(organisations)
+          .values(newOrganisationValues)
+          .returning();
+        for (const organisation of createdOrganisations)
+          organisationCache.set(organisation.name.toLowerCase(), organisation);
+      }
 
       for (const item of stagedItems) {
         const values = toOpportunityValues(source.id, item, now);
@@ -378,20 +406,6 @@ export async function syncOpportunitySource(
         let organisation = item.organisationName
           ? organisationCache.get(item.organisationName.toLowerCase()) ?? null
           : null;
-        if (!organisation && item.organisationName) {
-          organisation = (
-            await tx
-              .insert(organisations)
-              .values({
-                name: item.organisationName,
-                website: item.organisationWebsite ?? null,
-                type: "employer",
-              })
-              .returning()
-          )[0] ?? null;
-          if (organisation)
-            organisationCache.set(organisation.name.toLowerCase(), organisation);
-        }
         const employerChanged = Boolean(
           existing &&
             organisation &&
