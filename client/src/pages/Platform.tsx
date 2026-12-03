@@ -441,136 +441,120 @@ export function Dashboard() {
   });
   const opportunitiesQuery = trpc.opportunities.list.useQuery({
     page: 1,
-    pageSize: 2,
+    pageSize: 4,
     sort: "newest",
   });
   const savedQuery = trpc.opportunities.savedList.useQuery(undefined, {
     enabled: Boolean(user),
   });
+  const applicationsQuery = trpc.applications.list.useQuery();
+  const activeApplications = applicationsQuery.data?.filter(
+    item => !["offer", "rejected", "withdrawn"].includes(item.stage)
+  ).length ?? 0;
+  const firstName = user?.user_metadata?.name?.split(" ")[0] ?? "Alex";
+  const savedCount = savedQuery.data?.length ?? 0;
+  const catalogueCount = opportunitiesQuery.data?.total ?? 0;
+
+  const toggleSaved = (opportunityId: string) => {
+    if (!user) {
+      toast.error("Sign in to save opportunities.");
+      return;
+    }
+    const currentlySaved = Boolean(
+      savedQuery.data?.some(saved => saved.opportunityId === opportunityId)
+    );
+    (currentlySaved ? unsaveOpportunity : saveOpportunity).mutate({ opportunityId });
+  };
+
   return (
-    <PlatformShell title="Good morning, Alex" eyebrow="Your starting point">
-      <section className="dashboard-hero">
-        <div className="dashboard-hero-copy">
-          <p className="eyebrow">Your next step</p>
-          <h2>Find an opportunity worth a closer look.</h2>
+    <PlatformShell title={`Good morning, ${firstName}`} eyebrow="Your opportunity desk">
+      <section className="dashboard-command-hero">
+        <div>
+          <span className="dashboard-kicker"><Sparkles size={14} /> A clearer next step</span>
+          <h2>Small steps add up.</h2>
           <p>
-            Browse published opportunities from organisations and sources that
-            have been checked by the Empower18 team.
+            Explore real opportunities, save the ones that feel right, and keep your next action close at hand.
           </p>
           <div className="inline-actions">
-            <Link href="/opportunities" className="button button-primary">
-              Explore opportunities <ArrowRight size={16} />
-            </Link>
-            <Link href="/careers" className="button button-outline">
-              Compare routes <ArrowRight size={16} />
-            </Link>
+            <Link href="/opportunities" className="button button-primary">Explore opportunities <ArrowRight size={16} /></Link>
+            <Link href="/applications" className="button button-outline">Open my tracker <ListChecks size={15} /></Link>
           </div>
         </div>
-        <div className="next-step-orbit">
-          <div className="orbit-ring ring-large" />
-          <div className="orbit-ring ring-small" />
-          <span className="orbit-centre">
-            <Compass size={24} />
-          </span>
-          <span className="orbit-note">
-            real listings
-            <br />
-            <strong>checked first</strong>
-          </span>
+        <div className="dashboard-focus-card">
+          <div className="dashboard-focus-topline"><span>Focus this week</span><Target size={17} /></div>
+          <strong>{activeApplications > 0 ? `${activeApplications} next ${activeApplications === 1 ? "step" : "steps"}` : "Find your first fit"}</strong>
+          <span>{activeApplications > 0 ? "Keep momentum in your application tracker." : "Start with one opportunity worth a closer look."}</span>
+          <Link href={activeApplications > 0 ? "/applications" : "/opportunities"} className="dashboard-focus-link">{activeApplications > 0 ? "View tracker" : "Start exploring"} <ArrowRight size={14} /></Link>
         </div>
       </section>
-      <section className="stats-row">
-        <div className="stat-card">
-          <span className="stat-label">Saved opportunities</span>
-          <strong>{savedQuery.data?.length ?? 0}</strong>
-          <Link href="/opportunities" className="stat-link">
-            Keep exploring <ArrowRight size={14} />
-          </Link>
+
+      <section className="dashboard-metrics" aria-label="Your opportunity overview">
+        <div className="dashboard-metric dashboard-metric-featured">
+          <span className="metric-label">Saved for later</span>
+          <strong>{savedCount}</strong>
+          <span className="metric-helper">Ideas worth returning to</span>
+          <Link href="/opportunities" className="metric-link">View saved <ArrowRight size={14} /></Link>
         </div>
-        <div className="stat-card">
-          <span className="stat-label">Published opportunities</span>
-          <strong>{opportunitiesQuery.data?.total ?? 0}</strong>
-          <Link href="/opportunities" className="stat-link">
-            View catalogue <ArrowRight size={14} />
-          </Link>
+        <div className="dashboard-metric">
+          <span className="metric-label">Published now</span>
+          <strong>{opportunitiesQuery.isLoading ? "—" : catalogueCount}</strong>
+          <span className="metric-helper">Listings currently available</span>
+          <Link href="/opportunities" className="metric-link">Browse catalogue <ArrowRight size={14} /></Link>
         </div>
-        <div className="stat-card">
-          <span className="stat-label">Pathway clarity</span>
-          <strong className="stat-word">Building</strong>
-          <span className="stat-helper">Keep asking questions.</span>
+        <div className="dashboard-metric">
+          <span className="metric-label">In progress</span>
+          <strong>{applicationsQuery.isLoading ? "—" : activeApplications}</strong>
+          <span className="metric-helper">Private tracker steps</span>
+          <Link href="/applications" className="metric-link">Open tracker <ArrowRight size={14} /></Link>
         </div>
       </section>
-      <div className="dashboard-grid">
-        <div className="dashboard-column">
-          <SectionHeader
-            title="Recently published"
-            link="See all"
-            href="/opportunities"
-          />
-          {opportunitiesQuery.isLoading && (
-            <p className="field-hint">Loading published opportunities…</p>
-          )}
-          {opportunitiesQuery.isError && (
-            <p className="field-hint">
-              We could not load published opportunities yet. Try Explore again
-              shortly.
-            </p>
-          )}
+
+      <div className="dashboard-workspace">
+        <section className="dashboard-feed">
+          <div className="dashboard-section-heading">
+            <div><span className="eyebrow">Fresh from the catalogue</span><h2>Recently published</h2></div>
+            <Link href="/opportunities" className="text-link">See all <ArrowRight size={14} /></Link>
+          </div>
+          {opportunitiesQuery.isLoading && <p className="field-hint">Loading published opportunities…</p>}
+          {opportunitiesQuery.isError && <p className="field-hint">We could not load published opportunities yet. Try Explore again shortly.</p>}
           {opportunitiesQuery.data?.items.map(item => (
             <OpportunityRow
               key={item.id}
               opportunity={item as OpportunityApiItem}
-              saved={Boolean(
-                savedQuery.data?.some(saved => saved.opportunityId === item.id)
-              )}
-              onSave={() => {
-                if (!user) {
-                  toast.error("Sign in to save opportunities.");
-                  return;
-                }
-                const currentlySaved = Boolean(
-                  savedQuery.data?.some(
-                    saved => saved.opportunityId === item.id
-                  )
-                );
-                (currentlySaved ? unsaveOpportunity : saveOpportunity).mutate({
-                  opportunityId: item.id,
-                });
-              }}
+              saved={Boolean(savedQuery.data?.some(saved => saved.opportunityId === item.id))}
+              onSave={() => toggleSaved(item.id)}
             />
           ))}
-          {!opportunitiesQuery.isLoading &&
-            opportunitiesQuery.data?.items.length === 0 && (
-              <div className="empty-state">
-                <Compass size={28} />
-                <h3>The opportunity catalogue is being built.</h3>
-                <p>
-                  There are no published opportunities matching this view yet.
-                </p>
-              </div>
-            )}
-        </div>
-        <aside className="dashboard-column side-column">
-          <div className="panel support-panel">
-            <span className="support-icon">
-              <HeartHandshake size={19} />
-            </span>
-            <p className="eyebrow">You can ask for help</p>
+          {!opportunitiesQuery.isLoading && opportunitiesQuery.data?.items.length === 0 && (
+            <div className="empty-state"><Compass size={28} /><h3>The opportunity catalogue is being built.</h3><p>There are no published opportunities matching this view yet.</p></div>
+          )}
+        </section>
+
+        <aside className="dashboard-sidebar">
+          <section className="dashboard-activity panel">
+            <div className="dashboard-section-heading compact"><div><span className="eyebrow">Keep moving</span><h2>Activity</h2></div><ListChecks size={18} /></div>
+            {applicationsQuery.data?.slice(0, 3).map(item => (
+              <Link key={item.id} href="/applications" className="dashboard-activity-row">
+                <span className={`dashboard-activity-dot ${item.stage}`} />
+                <span><strong>{item.opportunity.title}</strong><small>{item.stage.replaceAll("_", " ")}</small></span>
+                <ArrowRight size={14} />
+              </Link>
+            ))}
+            {applicationsQuery.data?.length === 0 && <p className="dashboard-empty-copy">Your tracker is ready when you are. Save an opportunity and turn interest into a next step.</p>}
+            <Link href="/applications" className="dashboard-panel-link">Open application tracker <ArrowRight size={14} /></Link>
+          </section>
+          <section className="dashboard-support-card">
+            <span className="support-icon"><HeartHandshake size={19} /></span>
+            <span className="eyebrow">A human option</span>
             <h3>Not sure what to do next?</h3>
-            <p>
-              Talk through options with a trusted organisation. You do not need
-              to have the right words ready.
-            </p>
-            <Link href="/support" className="button button-outline">
-              Find support <ArrowRight size={15} />
-            </Link>
-          </div>
+            <p>Talk through options with a trusted organisation. You do not need to have the right words ready.</p>
+            <Link href="/support" className="button button-outline">Find support <ArrowRight size={15} /></Link>
+          </section>
         </aside>
       </div>
     </PlatformShell>
   );
 }
-
 export function Explore() {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
