@@ -168,8 +168,8 @@ function PlatformShell({
         <div className="container-wide">
           <Info size={15} />
           <span>
-            <strong>Prototype data:</strong> opportunity details are sample
-            content until connected to verified sources.
+            <strong>Source-aware listings:</strong> open the original
+            organisation link before applying and check the closing date.
           </span>
           <Link href="/admin">View content controls</Link>
         </div>
@@ -375,7 +375,8 @@ function OpportunityRow({
             {opportunity.organisationName || "Organisation not supplied"}
           </span>
           <span className="verified-label">
-            <ShieldCheck size={13} /> Verified source
+            <ShieldCheck size={13} />
+            {opportunity.verifiedAt ? "Source checked" : "Source listed"}
           </span>
         </div>
         <Link
@@ -453,7 +454,7 @@ export function Dashboard() {
           <p className="eyebrow">Your next step</p>
           <h2>Find an opportunity worth a closer look.</h2>
           <p>
-            Browse verified opportunities from organisations and sources that
+            Browse published opportunities from organisations and sources that
             have been checked by the Empower18 team.
           </p>
           <div className="inline-actions">
@@ -507,11 +508,12 @@ export function Dashboard() {
             href="/opportunities"
           />
           {opportunitiesQuery.isLoading && (
-            <p className="field-hint">Loading verified opportunities…</p>
+            <p className="field-hint">Loading published opportunities…</p>
           )}
           {opportunitiesQuery.isError && (
             <p className="field-hint">
-              We could not load opportunities yet. Try Explore again shortly.
+              We could not load published opportunities yet. Try Explore again
+              shortly.
             </p>
           )}
           {opportunitiesQuery.data?.items.map(item => (
@@ -541,7 +543,7 @@ export function Dashboard() {
             opportunitiesQuery.data?.items.length === 0 && (
               <div className="empty-state">
                 <Compass size={28} />
-                <h3>The verified catalogue is being built.</h3>
+                <h3>The opportunity catalogue is being built.</h3>
                 <p>
                   There are no published opportunities matching this view yet.
                 </p>
@@ -770,8 +772,8 @@ export function Explore() {
           <strong>{query.data?.total ?? 0}</strong> published opportunities
         </span>
         <span className="summary-note">
-          <ShieldCheck size={14} /> Verification evidence is recorded before
-          publishing
+          <ShieldCheck size={14} /> Source checks and publication safeguards
+          are applied before listings go live
         </span>
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -782,7 +784,7 @@ export function Explore() {
       {query.isLoading && (
         <div className="empty-state">
           <Search size={28} />
-          <h3>Loading verified opportunities…</h3>
+          <h3>Loading published opportunities…</h3>
           <p>Checking the latest published catalogue.</p>
         </div>
       )}
@@ -819,7 +821,7 @@ export function Explore() {
           {query.data?.items.length === 0 && (
             <div className="empty-state">
               <Search size={28} />
-              <h3>The verified catalogue is empty for this search.</h3>
+              <h3>No published opportunities match this search.</h3>
               <p>
                 Try widening your filters or check back after the next content
                 review.
@@ -892,7 +894,7 @@ export function OpportunityDetail({ id }: { id?: string }) {
         title="Opportunity details"
         eyebrow="Explore · Opportunity"
       >
-        <p className="field-hint">Loading the verified opportunity…</p>
+        <p className="field-hint">Loading this opportunity…</p>
       </PlatformShell>
     );
   if (query.isError || !opportunity)
@@ -1018,8 +1020,12 @@ export function OpportunityDetail({ id }: { id?: string }) {
             <div className="fact">
               <ShieldCheck size={16} />
               <span>
-                <small>Verification</small>
-                <strong>Verified {formatDate(opportunity.verifiedAt)}</strong>
+                <small>Source status</small>
+                <strong>
+                  {opportunity.verifiedAt
+                    ? `Checked ${formatDate(opportunity.verifiedAt)}`
+                    : "Source listed"}
+                </strong>
               </span>
             </div>
             {opportunity.externalApplicationUrl && (
@@ -1437,7 +1443,7 @@ export function Applications() {
           <ListChecks size={28} />
           <h3>Your tracker is ready when you are.</h3>
           <p>
-            Open a verified opportunity and choose “Track application” to keep
+            Open a published opportunity and choose “Track application” to keep
             your next steps together.
           </p>
           <Link href="/opportunities" className="button button-primary">
