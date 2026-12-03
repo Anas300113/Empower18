@@ -32,7 +32,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 
@@ -326,6 +326,24 @@ function opportunityTypeLabel(type: string) {
     .replace(/\b\w/g, letter => letter.toUpperCase());
 }
 
+function publicationBlockers(item: Partial<OpportunityApiItem>) {
+  const blockers: string[] = [];
+  if (!item.sourceName || !item.canonicalUrl)
+    blockers.push("official source and listing URL");
+  if (item.sourceReliability !== "healthy") blockers.push("healthy source");
+  if (!item.verificationEvidence) blockers.push("verification evidence");
+  if (item.minAge == null || item.maxAge == null)
+    blockers.push("explicit age eligibility");
+  if (item.minAge != null && item.maxAge != null && item.minAge > item.maxAge)
+    blockers.push("valid age range");
+  if (!item.applicationDeadlineAt && !(item as any).expiresAt)
+    blockers.push("deadline or rolling expiry");
+  if (!item.nextReviewAt) blockers.push("next review date");
+  if ((item as any).classificationNeedsReview)
+    blockers.push("classification review");
+  return blockers;
+}
+
 function isClosingSoon(value: string | Date | null) {
   if (!value) return false;
   const time = new Date(value).getTime() - Date.now();
@@ -554,6 +572,7 @@ export function Dashboard() {
 export function Explore() {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [district, setDistrict] = useState<string | undefined>();
   const [route, setRoute] = useState<string | undefined>();
   const [category, setCategory] = useState<string | undefined>();
@@ -562,9 +581,14 @@ export function Explore() {
     "closing_soonest"
   );
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const filters = trpc.opportunities.filters.useQuery();
   const query = trpc.opportunities.list.useQuery({
-    search: search || undefined,
+    search: debouncedSearch || undefined,
     district: district as never,
     route: route as never,
     category,
@@ -599,6 +623,16 @@ export function Explore() {
     setSort("closing_soonest");
     setPage(1);
   };
+  const activeFilters = [
+    search.trim() ? `Search: ${search.trim()}` : null,
+    district,
+    route,
+    category,
+    type ? opportunityTypeLabel(type) : null,
+    sort !== "closing_soonest"
+      ? `Sort: ${sort === "newest" ? "Newest" : "A–Z"}`
+      : null,
+  ].filter(Boolean) as string[];
   return (
     <PlatformShell
       title="Explore opportunities"
@@ -630,13 +664,29 @@ export function Explore() {
         </div>
         <button
           className="filter-button"
-          onClick={() => document.getElementById("where-filter")?.focus()}
-          aria-label="Jump to opportunity filters"
+          onClick={() => setFiltersOpen(open => !open)}
+          aria-expanded={filtersOpen}
+          aria-controls="opportunity-filters"
+          aria-label="Show opportunity filters"
         >
-          <Filter size={16} /> Filters
+          <Filter size={16} /> Filters{activeFilters.length ? ` (${activeFilters.length})` : ""}
         </button>
       </div>
-      <div id="opportunity-filters" className="filter-row">
+      {activeFilters.length > 0 && (
+        <div className="active-filter-row" aria-label="Active filters">
+          {activeFilters.map(filter => (
+            <span className="active-filter" key={filter}>{filter}</span>
+          ))}
+          <button className="button button-quiet" onClick={clearFilters}>
+            Clear all
+          </button>
+        </div>
+      )}
+      <div
+        id="opportunity-filters"
+        className={`filter-row ${filtersOpen ? "is-open" : ""}`}
+        aria-label="Opportunity filters"
+      >
         <label>
           <span>Where</span>
           <select
@@ -724,6 +774,11 @@ export function Explore() {
           publishing
         </span>
       </div>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {query.isFetching
+          ? "Updating opportunities"
+          : `${query.data?.total ?? 0} published opportunities found`}
+      </div>
       {query.isLoading && (
         <div className="empty-state">
           <Search size={28} />
@@ -745,7 +800,7 @@ export function Explore() {
         </div>
       )}
       {!query.isLoading && !query.isError && (
-        <div className="opportunity-list">
+        <div className="opportunity-list" aria-busy={query.isFetching}>
           {query.data?.items.map(item => {
               const isSaved = Boolean(
                 saved.data?.some(
@@ -1783,6 +1838,7 @@ export function Admin() {
   const [activeAdminPanel, setActiveAdminPanel] = useState<
     "opportunities" | "sources" | "organisations" | "audit"
   >("opportunities");
+  const [adminSearch, setAdminSearch] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [route, setRoute] = useState<string | null>(null);
   const [location, setLocation] = useState<string | null>(null);
@@ -1816,6 +1872,7 @@ export function Admin() {
   const dashboard = trpc.admin.dashboard.useQuery();
   const list = trpc.admin.opportunities.list.useQuery({
     status: status as never,
+    search: adminSearch.trim() || undefined,
     page: 1,
     pageSize: 50,
   });
@@ -2250,6 +2307,13 @@ export function Admin() {
             <div className="panel admin-panel">
               <div className="section-header">
                 <h2>Opportunity queue</h2>
+                <input
+                  className="admin-queue-search"
+                  aria-label="Search opportunity queue"
+                  placeholder="Search title or description"
+                  value={adminSearch}
+                  onChange={event => setAdminSearch(event.target.value)}
+                />
                 <select
                   aria-label="Filter opportunity status"
                   value={status || ""}
@@ -2323,7 +2387,9 @@ export function Admin() {
                   </button>
                 </form>
               )}
-              {list.data?.map(item => (
+              {list.data?.map(item => {
+                const blockers = publicationBlockers(item);
+                return (
                 <div className="admin-row" key={item.id}>
                   <div>
                     <strong>{item.title}</strong>
@@ -2354,6 +2420,11 @@ export function Admin() {
                           </button>
                         )}
                       </>
+                    )}
+                    {item.status === "pending_review" && blockers.length > 0 && (
+                      <small className="admin-blockers">
+                        Publish checklist: {blockers.join(", ")}.
+                      </small>
                     )}
                   </div>
                   <span className="admin-state">
@@ -2393,7 +2464,7 @@ export function Admin() {
                         </button>
                         <button
                           className="button button-outline"
-                          disabled={!item.verifiedAt}
+                          disabled={blockers.length > 0 || transition.isPending}
                           onClick={() => {
                             if (
                               window.confirm(
@@ -2502,7 +2573,8 @@ export function Admin() {
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
               {!list.isLoading && list.data?.length === 0 && (
                 <div className="empty-state">
                   <Info size={24} />
