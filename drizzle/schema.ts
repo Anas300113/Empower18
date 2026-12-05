@@ -293,6 +293,13 @@ export const opportunitySources = pgTable(
     authRequired: boolean("auth_required").notNull().default(false),
     apiKeyReference: varchar("api_key_reference", { length: 128 }),
     permittedUse: text("permitted_use"),
+    republishingPermissionEvidence: text("republishing_permission_evidence"),
+    autoPublishEnabled: boolean("auto_publish_enabled")
+      .notNull()
+      .default(false),
+    autoPublishReviewDays: integer("auto_publish_review_days")
+      .notNull()
+      .default(14),
     termsOfServiceUrl: varchar("terms_of_service_url", { length: 512 }),
     retrievalSchedule: varchar("retrieval_schedule", { length: 64 }),
     rateLimit: varchar("rate_limit", { length: 64 }),
@@ -374,6 +381,7 @@ export const opportunities = pgTable(
     }),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     verificationEvidence: text("verification_evidence"),
+    autoPublishedAt: timestamp("auto_published_at", { withTimezone: true }),
     nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
     classificationNeedsReview: boolean("classification_needs_review")
       .notNull()

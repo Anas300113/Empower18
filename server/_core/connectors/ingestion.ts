@@ -14,6 +14,7 @@ import { getDb } from "../../db";
 import {
   changedMaterialOpportunityFields,
   invalidateOpportunityVerification,
+  recordVerificationEvent,
 } from "../../db/opportunities";
 
 const DEFAULT_MAX_PAGES = 100;
@@ -127,6 +128,60 @@ function toOpportunityValues(
     publishedAt: null,
     updatedAt: now,
   };
+}
+
+const WARWICKSHIRE_DISTRICTS = new Set([
+  "North Warwickshire",
+  "Nuneaton & Bedworth",
+  "Rugby",
+  "Warwick",
+  "Stratford-on-Avon",
+]);
+
+function validHttpUrl(value: string | null | undefined) {
+  try {
+    const url = new URL(value ?? "");
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function automaticPublicationFailures(
+  values: ReturnType<typeof toOpportunityValues>,
+  source: OpportunitySource,
+  now: Date
+) {
+  const failures: string[] = [];
+  if (!source.autoPublishEnabled) failures.push("source automation disabled");
+  if (!source.republishingPermissionEvidence?.trim())
+    failures.push("written republishing permission evidence");
+  if (!source.isActive || source.reliabilityStatus !== "healthy")
+    failures.push("active healthy source");
+  if (!values.title.trim() || !values.description.trim())
+    failures.push("title and description");
+  if (!validHttpUrl(values.canonicalUrl)) failures.push("canonical URL");
+  if (!validHttpUrl(values.externalApplicationUrl))
+    failures.push("external application URL");
+  if (
+    (!values.district || !WARWICKSHIRE_DISTRICTS.has(values.district)) &&
+    !values.isRemoteEligible
+  )
+    failures.push("Warwickshire district or remote eligibility");
+  if (
+    values.minAge == null ||
+    values.maxAge == null ||
+    values.minAge > values.maxAge
+  )
+    failures.push("valid explicit age range");
+  if (
+    (values.applicationDeadlineAt && values.applicationDeadlineAt <= now) ||
+    (values.expiresAt && values.expiresAt <= now) ||
+    (!values.applicationDeadlineAt && !values.expiresAt)
+  )
+    failures.push("future deadline or expiry");
+  if (values.classificationNeedsReview) failures.push("classification review");
+  return failures;
 }
 
 function materiallyChanged(
@@ -450,11 +505,13 @@ export async function syncOpportunitySource(
         const materialChange = Boolean(
           existing && (materiallyChanged(existing, values) || employerChanged)
         );
+        let opportunityId: string;
         if (!existing) {
           const [created] = await tx
             .insert(opportunities)
             .values(values)
             .returning({ id: opportunities.id });
+          opportunityId = created.id;
           if (created && organisation)
             await tx
               .insert(opportunityOrganisations)
@@ -506,6 +563,40 @@ export async function syncOpportunitySource(
               ["organisationId"]
             );
           updatedCount += 1;
+          opportunityId = existing.id;
+        }
+
+        const shouldEvaluateAutomaticPublication =
+          !existing || materialChange || existing.status !== "published";
+        if (shouldEvaluateAutomaticPublication) {
+          const failures = automaticPublicationFailures(values, source, now);
+          if (failures.length === 0) {
+            const reviewAt = new Date(
+              now.getTime() + source.autoPublishReviewDays * 24 * 60 * 60 * 1000
+            );
+            const [published] = await tx
+              .update(opportunities)
+              .set({
+                status: "published",
+                isPublished: true,
+                autoPublishedAt: now,
+                publishedAt: now,
+                verifiedAt: now,
+                verificationEvidence:
+                  "Automatically published by the deterministic source gate; source permission, URL, eligibility, location, deadline and freshness checks passed.",
+                nextReviewAt: reviewAt,
+                updatedAt: now,
+              })
+              .where(eq(opportunities.id, opportunityId))
+              .returning();
+            await recordVerificationEvent(
+              tx,
+              published,
+              null,
+              "published",
+              "Automatically published after deterministic source safety gates passed."
+            );
+          }
         }
       }
 

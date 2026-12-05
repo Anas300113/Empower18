@@ -89,7 +89,10 @@ export function activePublishedConditions(now = new Date()) {
     ),
     sql`${opportunities.sourceId} IS NOT NULL`,
     sql`${opportunities.canonicalUrl} IS NOT NULL`,
-    sql`${opportunities.verifiedBy} IS NOT NULL`,
+    or(
+      isNotNull(opportunities.verifiedBy),
+      isNotNull(opportunities.autoPublishedAt)
+    ),
     sql`${opportunities.verifiedAt} IS NOT NULL`,
     sql`${opportunities.verificationEvidence} IS NOT NULL`,
     and(
@@ -711,6 +714,7 @@ export async function updateDraft(
               verifiedBy: null,
               verifiedAt: null,
               verificationEvidence: null,
+              autoPublishedAt: null,
               nextReviewAt: null,
             }
           : {}),
@@ -910,6 +914,7 @@ export async function transitionOpportunity(
               verifiedBy: null,
               verifiedAt: null,
               verificationEvidence: null,
+              autoPublishedAt: null,
               nextReviewAt: null,
             }
           : {}),
@@ -925,6 +930,7 @@ export async function transitionOpportunity(
               verifiedBy: null,
               verifiedAt: null,
               verificationEvidence: null,
+              autoPublishedAt: null,
               nextReviewAt: null,
             }
           : {}),
@@ -1119,6 +1125,17 @@ export async function updateSource(
           }
         : {}),
     };
+    if (
+      mergedInput.autoPublishEnabled === true &&
+      !(
+        mergedInput.republishingPermissionEvidence ??
+        before.republishingPermissionEvidence
+      )?.trim()
+    ) {
+      throw new Error(
+        "Automatic publication requires written republishing permission evidence"
+      );
+    }
     const [updated] = await tx
       .update(opportunitySources)
       .set({
@@ -1142,6 +1159,9 @@ export async function updateSource(
       "apiEndpoint",
       "type",
       "permittedUse",
+      "republishingPermissionEvidence",
+      "autoPublishEnabled",
+      "autoPublishReviewDays",
       "termsOfServiceUrl",
       "sourceAuthority",
       "manualOnly",
@@ -1196,6 +1216,7 @@ export async function updateSource(
               verifiedBy: null,
               verifiedAt: null,
               verificationEvidence: null,
+              autoPublishedAt: null,
               nextReviewAt: null,
               updatedAt: now,
             })

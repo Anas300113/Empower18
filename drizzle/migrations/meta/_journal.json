@@ -127,6 +127,27 @@
       "when": 1796408635324,
       "tag": "0017_content_pathways_mentoring",
       "breakpoints": false
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796480932657,
+      "tag": "0018_safe_automatic_publication",
+      "breakpoints": false
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796481081689,
+      "tag": "0019_harden_mentoring_rls",
+      "breakpoints": false
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796481121100,
+      "tag": "0020_seed_official_curated_resources",
+      "breakpoints": false
     }
   ]
 }
