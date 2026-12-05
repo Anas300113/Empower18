@@ -290,6 +290,13 @@ export const opportunitySources = pgTable(
     apiEndpoint: varchar("api_endpoint", { length: 512 }),
     connectorId: varchar("connector_id", { length: 64 }),
     connectorConfig: jsonb("connector_config"),
+    approvedDomains: text("approved_domains").array().notNull().default([]),
+    approvedRecruitmentProviderDomains: text(
+      "approved_recruitment_provider_domains"
+    )
+      .array()
+      .notNull()
+      .default([]),
     authRequired: boolean("auth_required").notNull().default(false),
     apiKeyReference: varchar("api_key_reference", { length: 128 }),
     permittedUse: text("permitted_use"),

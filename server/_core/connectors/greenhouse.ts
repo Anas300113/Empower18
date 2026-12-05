@@ -158,6 +158,7 @@ export class GreenhouseConnector implements OpportunityConnector {
     }
 
     const items: CanonicalOpportunity[] = parsed.data.jobs.map(job => {
+      const metadata = job.metadata ?? {};
       const location = job.location?.name ?? null;
       const department = job.departments
         ?.map(department => department.name)
@@ -180,11 +181,12 @@ export class GreenhouseConnector implements OpportunityConnector {
         category: null,
         route: null,
         location,
-        district: null,
+        district:
+          typeof metadata.district === "string" ? metadata.district : null,
         deliveryMethod: null,
         isRemoteEligible: false,
-        minAge: null,
-        maxAge: null,
+        minAge: typeof metadata.minAge === "number" ? metadata.minAge : null,
+        maxAge: typeof metadata.maxAge === "number" ? metadata.maxAge : null,
         educationRequirements: null,
         qualificationRequirements: null,
         requiredSkills: [],
@@ -192,12 +194,18 @@ export class GreenhouseConnector implements OpportunityConnector {
         salaryMax: null,
         compensationText: null,
         applicationOpensAt: null,
-        applicationDeadlineAt: null,
+        applicationDeadlineAt:
+          typeof metadata.applicationDeadlineAt === "string"
+            ? new Date(metadata.applicationDeadlineAt)
+            : null,
         startDateAt: null,
         expiresAt: null,
         applicationInstructions: null,
         organisationName: department || office || null,
-        organisationWebsite: null,
+        organisationWebsite:
+          typeof metadata.organisationWebsite === "string"
+            ? metadata.organisationWebsite
+            : null,
         firstSeenAt: new Date(),
         lastSeenAt: new Date(),
       };

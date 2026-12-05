@@ -800,7 +800,8 @@ export async function verifyOpportunity(
     if (before.classificationNeedsReview)
       throw new Error("Classification must be reviewed before verification");
     if (
-      (before.applicationDeadlineAt && before.applicationDeadlineAt <= new Date()) ||
+      (before.applicationDeadlineAt &&
+        before.applicationDeadlineAt <= new Date()) ||
       (before.expiresAt && before.expiresAt <= new Date())
     )
       throw new Error("Application deadline or expiry must be in the future");
@@ -894,7 +895,8 @@ export async function transitionOpportunity(
         before.maxAge == null ||
         before.minAge > before.maxAge ||
         before.classificationNeedsReview ||
-        (before.applicationDeadlineAt && before.applicationDeadlineAt <= new Date()) ||
+        (before.applicationDeadlineAt &&
+          before.applicationDeadlineAt <= new Date()) ||
         (before.expiresAt && before.expiresAt <= new Date()) ||
         (!before.applicationDeadlineAt && !before.expiresAt)
       ) {
@@ -1119,8 +1121,10 @@ export async function updateSource(
       ...(input.connectorConfig !== undefined
         ? {
             connectorConfig: {
-              ...((before.connectorConfig as Record<string, unknown> | null) ?? {}),
-              ...((input.connectorConfig as Record<string, unknown> | null) ?? {}),
+              ...((before.connectorConfig as Record<string, unknown> | null) ??
+                {}),
+              ...((input.connectorConfig as Record<string, unknown> | null) ??
+                {}),
             },
           }
         : {}),
@@ -1162,6 +1166,8 @@ export async function updateSource(
       "republishingPermissionEvidence",
       "autoPublishEnabled",
       "autoPublishReviewDays",
+      "approvedDomains",
+      "approvedRecruitmentProviderDomains",
       "termsOfServiceUrl",
       "sourceAuthority",
       "manualOnly",

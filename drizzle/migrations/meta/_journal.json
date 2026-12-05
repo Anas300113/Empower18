@@ -162,6 +162,13 @@
       "when": 1796481883729,
       "tag": "0022_block_unauthorised_workopia_republishing",
       "breakpoints": false
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796481883730,
+      "tag": "0023_source_url_authenticity_allowlists",
+      "breakpoints": false
     }
   ]
 }

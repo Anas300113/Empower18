@@ -36,6 +36,7 @@ export const MIGRATION_FILES = [
   "0020_seed_official_curated_resources.sql",
   "0021_reconcile_legacy_publication.sql",
   "0022_block_unauthorised_workopia_republishing.sql",
+  "0023_source_url_authenticity_allowlists.sql",
 ].map(file =>
   path.resolve(import.meta.dirname, "../../../drizzle/migrations", file)
 );

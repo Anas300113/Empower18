@@ -141,19 +141,126 @@ const WARWICKSHIRE_DISTRICTS = new Set([
   "Stratford-on-Avon",
 ]);
 
-function validHttpUrl(value: string | null | undefined) {
+function parseHttpsUrl(value: string | null | undefined) {
   try {
     const url = new URL(value ?? "");
-    return url.protocol === "https:" || url.protocol === "http:";
+    return url.protocol === "https:" ? url : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function normaliseDomain(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+|\.+$/g, "");
+}
+
+function hostMatchesDomain(host: string, domain: string) {
+  const normalisedHost = normaliseDomain(host);
+  const normalisedDomain = normaliseDomain(domain);
+  return (
+    Boolean(normalisedDomain) &&
+    (normalisedHost === normalisedDomain ||
+      normalisedHost.endsWith(`.${normalisedDomain}`))
+  );
+}
+
+function levenshteinDistance(left: string, right: string) {
+  const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i += 1) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= right.length; j += 1) {
+      const above = row[j];
+      row[j] =
+        left[i - 1] === right[j - 1]
+          ? diagonal
+          : Math.min(row[j - 1] + 1, above + 1, diagonal + 1);
+      diagonal = above;
+    }
+  }
+  return row[right.length];
+}
+
+function suspiciousDomain(host: string, approvedDomains: string[]) {
+  const label = normaliseDomain(host).split(".")[0] ?? "";
+  return approvedDomains.some(domain => {
+    const approvedLabel = normaliseDomain(domain).split(".")[0] ?? "";
+    return (
+      label !== approvedLabel &&
+      approvedLabel.length >= 4 &&
+      levenshteinDistance(label, approvedLabel) <= 1
+    );
+  });
+}
+
+type PublicationUrlContext = { organisationWebsite?: string | null };
+
+function publicationDomains(
+  source: OpportunitySource,
+  context: PublicationUrlContext
+) {
+  const domains = [
+    ...(source.approvedDomains ?? []),
+    ...(source.approvedRecruitmentProviderDomains ?? []),
+  ].map(normaliseDomain);
+  const employerUrl = parseHttpsUrl(context.organisationWebsite);
+  if (employerUrl) domains.push(employerUrl.hostname.toLowerCase());
+  return [...new Set(domains.filter(Boolean))];
+}
+
+function urlMatchesPublicationDomain(
+  value: string | null | undefined,
+  source: OpportunitySource,
+  context: PublicationUrlContext
+) {
+  const url = parseHttpsUrl(value);
+  if (!url) return { ok: false, suspicious: false };
+  const domains = publicationDomains(source, context);
+  const ok = domains.some(domain => hostMatchesDomain(url.hostname, domain));
+  return {
+    ok,
+    suspicious: !ok && suspiciousDomain(url.hostname, domains),
+  };
+}
+
+export async function validatePublicationUrlDestinations(
+  values: ReturnType<typeof toOpportunityValues>,
+  source: OpportunitySource,
+  context: PublicationUrlContext = {}
+) {
+  const failures: string[] = [];
+  const domains = publicationDomains(source, context);
+  for (const value of [values.canonicalUrl, values.externalApplicationUrl]) {
+    const parsed = parseHttpsUrl(value);
+    if (!parsed) continue;
+    try {
+      const response = await fetch(parsed.toString(), {
+        method: "HEAD",
+        redirect: "follow",
+        signal: AbortSignal.timeout(5000),
+      });
+      const destination = parseHttpsUrl(response.url || parsed.toString());
+      if (
+        !destination ||
+        !domains.some(domain => hostMatchesDomain(destination.hostname, domain))
+      ) {
+        failures.push("validated HTTPS redirect destination");
+      }
+    } catch {
+      failures.push("validated HTTPS redirect destination");
+    }
+  }
+  return [...new Set(failures)];
 }
 
 export function automaticPublicationFailures(
   values: ReturnType<typeof toOpportunityValues>,
   source: OpportunitySource,
-  now: Date
+  now: Date,
+  context: PublicationUrlContext = {}
 ) {
   const failures: string[] = [];
   if (!source.autoPublishEnabled) failures.push("source automation disabled");
@@ -163,9 +270,30 @@ export function automaticPublicationFailures(
     failures.push("active healthy source");
   if (!values.title.trim() || !values.description.trim())
     failures.push("title and description");
-  if (!validHttpUrl(values.canonicalUrl)) failures.push("canonical URL");
-  if (!validHttpUrl(values.externalApplicationUrl))
-    failures.push("external application URL");
+  const canonical = urlMatchesPublicationDomain(
+    values.canonicalUrl,
+    source,
+    context
+  );
+  const application = urlMatchesPublicationDomain(
+    values.externalApplicationUrl,
+    source,
+    context
+  );
+  if (!canonical.ok) {
+    failures.push(
+      canonical.suspicious
+        ? "non-authoritative or suspicious canonical domain"
+        : "HTTPS canonical URL on an approved domain"
+    );
+  }
+  if (!application.ok) {
+    failures.push(
+      application.suspicious
+        ? "non-authoritative or suspicious application domain"
+        : "HTTPS application URL on an approved domain"
+    );
+  }
   if (
     (!values.district || !WARWICKSHIRE_DISTRICTS.has(values.district)) &&
     !values.isRemoteEligible
@@ -444,6 +572,24 @@ export async function syncOpportunitySource(
     const existingByRecordId = new Map(
       existingRows.map(existing => [existing.sourceRecordId, existing])
     );
+    const publicationFailuresByRecordId = new Map<string, string[]>();
+    for (const item of stagedItems) {
+      const values = toOpportunityValues(source.id, item, now);
+      const failures = automaticPublicationFailures(values, source, now, {
+        organisationWebsite: item.organisationWebsite,
+      });
+      publicationFailuresByRecordId.set(
+        item.sourceRecordId,
+        failures.length === 0
+          ? [
+              ...failures,
+              ...(await validatePublicationUrlDestinations(values, source, {
+                organisationWebsite: item.organisationWebsite,
+              })),
+            ]
+          : failures
+      );
+    }
     await db.transaction(async tx => {
       const existingIds = existingRows.map(existing => existing.id);
       const existingLinks = existingIds.length
@@ -527,10 +673,21 @@ export async function syncOpportunitySource(
             });
           insertedCount += 1;
         } else {
+          const preservedPublicationState = {
+            status: existing.status,
+            isPublished: existing.isPublished,
+            verifiedBy: existing.verifiedBy,
+            verifiedAt: existing.verifiedAt,
+            verificationEvidence: existing.verificationEvidence,
+            autoPublishedAt: existing.autoPublishedAt,
+            nextReviewAt: existing.nextReviewAt,
+            publishedAt: existing.publishedAt,
+          };
           await tx
             .update(opportunities)
             .set({
               ...values,
+              ...preservedPublicationState,
               ...(materialChange ||
               ["closed", "paused"].includes(existing.status)
                 ? {
@@ -570,7 +727,9 @@ export async function syncOpportunitySource(
         const shouldEvaluateAutomaticPublication =
           !existing || materialChange || existing.status !== "published";
         if (shouldEvaluateAutomaticPublication) {
-          const failures = automaticPublicationFailures(values, source, now);
+          const failures = publicationFailuresByRecordId.get(
+            item.sourceRecordId
+          ) ?? ["publication safety evaluation"];
           if (failures.length === 0) {
             const reviewAt = new Date(
               now.getTime() + source.autoPublishReviewDays * 24 * 60 * 60 * 1000
@@ -597,6 +756,44 @@ export async function syncOpportunitySource(
               "published",
               "Automatically published after deterministic source safety gates passed."
             );
+          }
+        } else if (
+          existing &&
+          existing.autoPublishedAt &&
+          existing.nextReviewAt &&
+          existing.nextReviewAt <= now
+        ) {
+          const failures = publicationFailuresByRecordId.get(
+            item.sourceRecordId
+          ) ?? ["publication safety evaluation"];
+          if (failures.length === 0) {
+            await tx
+              .update(opportunities)
+              .set({
+                verifiedAt: now,
+                verificationEvidence:
+                  "Automatic review renewed after a complete successful source synchronisation and current deterministic safety gates passed.",
+                nextReviewAt: new Date(
+                  now.getTime() +
+                    source.autoPublishReviewDays * 24 * 60 * 60 * 1000
+                ),
+                updatedAt: now,
+              })
+              .where(eq(opportunities.id, opportunityId));
+          } else {
+            await tx
+              .update(opportunities)
+              .set({
+                status: "pending_review",
+                isPublished: false,
+                verifiedBy: null,
+                verifiedAt: null,
+                verificationEvidence: null,
+                autoPublishedAt: null,
+                nextReviewAt: null,
+                updatedAt: now,
+              })
+              .where(eq(opportunities.id, opportunityId));
           }
         }
       }

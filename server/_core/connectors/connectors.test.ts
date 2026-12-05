@@ -22,12 +22,14 @@ describe("opportunity connector API contracts", () => {
         "Official terms permit reuse for discovery.",
       isActive: true,
       reliabilityStatus: "healthy",
+      approvedDomains: ["acme.example"],
+      approvedRecruitmentProviderDomains: [],
     } as any;
     const eligible = {
       title: "Engineering apprenticeship",
       description: "Paid training and a recognised qualification.",
-      canonicalUrl: "https://official.example/jobs/1",
-      externalApplicationUrl: "https://official.example/apply/1",
+      canonicalUrl: "https://jobs.acme.example/jobs/1",
+      externalApplicationUrl: "https://careers.acme.example/apply/1",
       district: "Warwick",
       isRemoteEligible: false,
       minAge: 16,
@@ -71,8 +73,41 @@ describe("opportunity connector API contracts", () => {
     expect(failures).toEqual(
       expect.arrayContaining([
         "written republishing permission evidence",
-        "canonical URL",
-        "external application URL",
+        "HTTPS canonical URL on an approved domain",
+        "HTTPS application URL on an approved domain",
+      ])
+    );
+  });
+
+  it("rejects HTTP, lookalike, and unapproved recruitment domains", () => {
+    const failures = automaticPublicationFailures(
+      {
+        title: "Role",
+        description: "Description",
+        canonicalUrl: "https://acmee.example/jobs/1",
+        externalApplicationUrl: "https://apply-unknown.example/1",
+        district: "Warwick",
+        isRemoteEligible: false,
+        minAge: 16,
+        maxAge: 18,
+        applicationDeadlineAt: new Date("2027-01-05T12:00:00.000Z"),
+        expiresAt: null,
+        classificationNeedsReview: false,
+      } as any,
+      {
+        autoPublishEnabled: true,
+        republishingPermissionEvidence: "Written permission",
+        isActive: true,
+        reliabilityStatus: "healthy",
+        approvedDomains: ["acme.example"],
+        approvedRecruitmentProviderDomains: ["jobs.greenhouse.io"],
+      } as any,
+      new Date("2026-12-05T12:00:00.000Z")
+    );
+    expect(failures).toEqual(
+      expect.arrayContaining([
+        "non-authoritative or suspicious canonical domain",
+        "HTTPS application URL on an approved domain",
       ])
     );
   });

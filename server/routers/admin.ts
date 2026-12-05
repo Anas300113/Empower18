@@ -122,7 +122,20 @@ const sourceChanges = z.object({
     .optional(),
   authRequired: z.boolean().optional(),
   permittedUse: z.string().trim().max(5000).nullable().optional(),
-  republishingPermissionEvidence: z.string().trim().max(10000).nullable().optional(),
+  republishingPermissionEvidence: z
+    .string()
+    .trim()
+    .max(10000)
+    .nullable()
+    .optional(),
+  approvedDomains: z
+    .array(z.string().trim().min(1).max(253))
+    .max(50)
+    .optional(),
+  approvedRecruitmentProviderDomains: z
+    .array(z.string().trim().min(1).max(253))
+    .max(50)
+    .optional(),
   autoPublishEnabled: z.boolean().optional(),
   autoPublishReviewDays: z.number().int().min(1).max(90).optional(),
   termsOfServiceUrl: z.string().url().max(512).nullable().optional(),
@@ -134,7 +147,13 @@ const sourceChanges = z.object({
   manualOnly: z.boolean().optional(),
   legitimateEmptyAllowed: z.boolean().optional(),
   minimumFeedCount: z.number().int().min(0).max(1000000).nullable().optional(),
-  minimumRetentionPercent: z.number().int().min(0).max(100).nullable().optional(),
+  minimumRetentionPercent: z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .nullable()
+    .optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -186,13 +205,19 @@ function assertPublishable(opportunity: any) {
   if (!opportunity.verificationEvidence) failures.push("verification evidence");
   if (opportunity.minAge == null || opportunity.maxAge == null)
     failures.push("explicit age eligibility");
-  if (opportunity.minAge != null && opportunity.maxAge != null && opportunity.minAge > opportunity.maxAge)
+  if (
+    opportunity.minAge != null &&
+    opportunity.maxAge != null &&
+    opportunity.minAge > opportunity.maxAge
+  )
     failures.push("valid age range");
   if (!opportunity.applicationDeadlineAt && !opportunity.expiresAt)
     failures.push("deadline or rolling expiry");
   if (!opportunity.nextReviewAt) failures.push("next review date");
-  if (opportunity.sourceReliability !== "healthy") failures.push("healthy source");
-  if (opportunity.classificationNeedsReview) failures.push("classification review");
+  if (opportunity.sourceReliability !== "healthy")
+    failures.push("healthy source");
+  if (opportunity.classificationNeedsReview)
+    failures.push("classification review");
   if (failures.length)
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -264,7 +289,12 @@ export const adminRouter = router({
         })
       )
       .mutation(({ ctx, input }) =>
-        verifyOpportunity(ctx.user.id, input.id, input.evidence, input.nextReviewAt)
+        verifyOpportunity(
+          ctx.user.id,
+          input.id,
+          input.evidence,
+          input.nextReviewAt
+        )
       ),
     approveAndPublish: adminProcedure
       .input(z.object({ id: z.string().uuid() }))
@@ -340,7 +370,9 @@ export const adminRouter = router({
   sources: router({
     list: adminProcedure.query(() => listSources()),
     connectors: adminProcedure.query(() =>
-      listConnectors().map(({ createConnector: _createConnector, ...metadata }) => metadata)
+      listConnectors().map(
+        ({ createConnector: _createConnector, ...metadata }) => metadata
+      )
     ),
     syncRuns: adminProcedure
       .input(
@@ -351,9 +383,7 @@ export const adminRouter = router({
           })
           .optional()
       )
-      .query(({ input }) =>
-        listSyncRuns(input?.sourceId, input?.limit ?? 100)
-      ),
+      .query(({ input }) => listSyncRuns(input?.sourceId, input?.limit ?? 100)),
     syncRun: adminProcedure
       .input(z.object({ id: z.string().uuid() }))
       .query(({ input }) => getSyncRun(input.id)),
@@ -368,23 +398,23 @@ export const adminRouter = router({
           .optional()
       )
       .mutation(({ ctx, input }) =>
-        syncActiveOpportunitySources({ ...(input ?? {}), initiatedBy: ctx.user.id })
+        syncActiveOpportunitySources({
+          ...(input ?? {}),
+          initiatedBy: ctx.user.id,
+        })
       ),
-    create: adminProcedure
-      .input(sourceFields)
-      .mutation(({ ctx, input }) => {
-        if (input.type === "manual" && input.connectorId)
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "Manual sources cannot have an automated connector.",
-          });
-        return createSource(ctx.user.id, {
-          ...input,
-          manualOnly:
-            input.manualOnly ??
-            (input.type === "manual" || !input.connectorId),
-        } as any);
-      }),
+    create: adminProcedure.input(sourceFields).mutation(({ ctx, input }) => {
+      if (input.type === "manual" && input.connectorId)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Manual sources cannot have an automated connector.",
+        });
+      return createSource(ctx.user.id, {
+        ...input,
+        manualOnly:
+          input.manualOnly ?? (input.type === "manual" || !input.connectorId),
+      } as any);
+    }),
     update: adminProcedure
       .input(
         z.object({
