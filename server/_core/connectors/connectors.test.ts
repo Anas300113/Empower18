@@ -4,7 +4,10 @@ import { GovUkConnector } from "./govuk";
 import { GreenhouseConnector } from "./greenhouse";
 import { LeverConnector } from "./lever";
 import { WorkopiaConnector } from "./workopia";
-import { getManualSyncSkipReason } from "./ingestion";
+import {
+  automaticPublicationFailures,
+  getManualSyncSkipReason,
+} from "./ingestion";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -12,6 +15,68 @@ afterEach(() => {
 });
 
 describe("opportunity connector API contracts", () => {
+  it("auto-publishes only records that pass the source and legitimacy gates", () => {
+    const source = {
+      autoPublishEnabled: true,
+      republishingPermissionEvidence:
+        "Official terms permit reuse for discovery.",
+      isActive: true,
+      reliabilityStatus: "healthy",
+    } as any;
+    const eligible = {
+      title: "Engineering apprenticeship",
+      description: "Paid training and a recognised qualification.",
+      canonicalUrl: "https://official.example/jobs/1",
+      externalApplicationUrl: "https://official.example/apply/1",
+      district: "Warwick",
+      isRemoteEligible: false,
+      minAge: 16,
+      maxAge: 18,
+      applicationDeadlineAt: new Date("2027-01-05T12:00:00.000Z"),
+      expiresAt: null,
+      classificationNeedsReview: false,
+    } as any;
+    expect(
+      automaticPublicationFailures(
+        eligible,
+        source,
+        new Date("2026-12-05T12:00:00.000Z")
+      )
+    ).toEqual([]);
+  });
+
+  it("keeps records out of automatic publication when permission or URLs are missing", () => {
+    const failures = automaticPublicationFailures(
+      {
+        title: "Role",
+        description: "Description",
+        canonicalUrl: null,
+        externalApplicationUrl: null,
+        district: "Warwick",
+        isRemoteEligible: false,
+        minAge: 16,
+        maxAge: 18,
+        applicationDeadlineAt: new Date("2027-01-05T12:00:00.000Z"),
+        expiresAt: null,
+        classificationNeedsReview: false,
+      } as any,
+      {
+        autoPublishEnabled: true,
+        republishingPermissionEvidence: null,
+        isActive: true,
+        reliabilityStatus: "healthy",
+      } as any,
+      new Date("2026-12-05T12:00:00.000Z")
+    );
+    expect(failures).toEqual(
+      expect.arrayContaining([
+        "written republishing permission evidence",
+        "canonical URL",
+        "external application URL",
+      ])
+    );
+  });
+
   it("classifies manual sources as skipped rather than connector-syncable", () => {
     expect(
       getManualSyncSkipReason({

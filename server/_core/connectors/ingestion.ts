@@ -30,7 +30,10 @@ export function getManualSyncSkipReason(
 }
 
 function redactDiagnostic(value: unknown) {
-  const error = value as { message?: unknown; cause?: { message?: unknown; code?: unknown } };
+  const error = value as {
+    message?: unknown;
+    cause?: { message?: unknown; code?: unknown };
+  };
   const message =
     typeof error?.cause?.message === "string"
       ? `${error.cause.code ?? "database_error"}: ${error.cause.message}`
@@ -147,7 +150,7 @@ function validHttpUrl(value: string | null | undefined) {
   }
 }
 
-function automaticPublicationFailures(
+export function automaticPublicationFailures(
   values: ReturnType<typeof toOpportunityValues>,
   source: OpportunitySource,
   now: Date
@@ -455,7 +458,10 @@ export async function syncOpportunitySource(
       const linkByOpportunityId = new Map(
         existingLinks.map(link => [link.opportunityId, link.organisationId])
       );
-      const organisationCache = new Map<string, (typeof organisations)["$inferSelect"]>();
+      const organisationCache = new Map<
+        string,
+        (typeof organisations)["$inferSelect"]
+      >();
       const existingOrganisations = await tx.select().from(organisations);
       for (const organisation of existingOrganisations)
         organisationCache.set(organisation.name.toLowerCase(), organisation);
@@ -489,10 +495,11 @@ export async function syncOpportunitySource(
           ? linkByOpportunityId.get(existing.id)
           : undefined;
         const existingOrganisation = existingLinkId
-          ? existingOrganisations.find(item => item.id === existingLinkId) ?? null
+          ? (existingOrganisations.find(item => item.id === existingLinkId) ??
+            null)
           : null;
         let organisation = item.organisationName
-          ? organisationCache.get(item.organisationName.toLowerCase()) ?? null
+          ? (organisationCache.get(item.organisationName.toLowerCase()) ?? null)
           : null;
         const employerChanged = Boolean(
           existing &&
@@ -513,13 +520,11 @@ export async function syncOpportunitySource(
             .returning({ id: opportunities.id });
           opportunityId = created.id;
           if (created && organisation)
-            await tx
-              .insert(opportunityOrganisations)
-              .values({
-                opportunityId: created.id,
-                organisationId: organisation.id,
-                role: "employer",
-              });
+            await tx.insert(opportunityOrganisations).values({
+              opportunityId: created.id,
+              organisationId: organisation.id,
+              role: "employer",
+            });
           insertedCount += 1;
         } else {
           await tx
@@ -534,25 +539,21 @@ export async function syncOpportunitySource(
                     verifiedBy: null,
                     verifiedAt: null,
                     verificationEvidence: null,
+                    autoPublishedAt: null,
                     nextReviewAt: null,
                   }
                 : {}),
             })
             .where(eq(opportunities.id, existing.id));
-          if (
-            organisation &&
-            existingLinkId !== organisation.id
-          ) {
+          if (organisation && existingLinkId !== organisation.id) {
             await tx
               .delete(opportunityOrganisations)
               .where(eq(opportunityOrganisations.opportunityId, existing.id));
-            await tx
-              .insert(opportunityOrganisations)
-              .values({
-                opportunityId: existing.id,
-                organisationId: organisation.id,
-                role: "employer",
-              });
+            await tx.insert(opportunityOrganisations).values({
+              opportunityId: existing.id,
+              organisationId: organisation.id,
+              role: "employer",
+            });
           }
           if (employerChanged)
             await invalidateOpportunityVerification(
@@ -738,7 +739,10 @@ export async function syncActiveOpportunitySources(options?: {
   const results = [];
   for (const source of selected) {
     const [activeRun] = await db
-      .select({ id: opportunitySyncRuns.id, startedAt: opportunitySyncRuns.startedAt })
+      .select({
+        id: opportunitySyncRuns.id,
+        startedAt: opportunitySyncRuns.startedAt,
+      })
       .from(opportunitySyncRuns)
       .where(
         and(

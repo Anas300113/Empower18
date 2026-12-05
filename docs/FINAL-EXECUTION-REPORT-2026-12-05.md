@@ -10,3 +10,14 @@ The empty curated resource table was populated in production with eight official
 The mentoring RLS policy was hardened in production. Students now have separate SELECT and constrained INSERT policies, while review and all other mutations remain under the administrator policy. Production policy inspection returned only `mentoring_requests_owner_select_policy`, `mentoring_requests_owner_insert_policy` and `mentoring_requests_admin_policy`; there is no student owner `FOR ALL` policy. A new loopback-only disposable PostgreSQL test suite covers CV, pathway, curated-resource and mentoring isolation, including a student self-approval attempt. It is present and will execute when `TEST_DATABASE_URL` points to a disposable loopback database; it was skipped in this environment because that variable remains unset.
 
 The new migrations are `0018_safe_automatic_publication.sql`, `0019_harden_mentoring_rls.sql` and `0020_seed_official_curated_resources.sql`. All three were applied successfully to production and appear in Supabase migration history.
+
+## 13. Follow-up audit: no-admin per-record publication
+
+The automatic publication path was audited from connector output through the public catalogue query. Eligible records now publish without an administrator actor when the configured source has written republication permission and the deterministic legitimacy gates pass: healthy active source, complete content, canonical and application URLs, explicit age range, Warwickshire or remote relevance, future deadline/expiry and no classification review. The unit suite covers both the eligible and rejected paths.
+
+Two data-state gaps were closed in the working tree:
+
+- `0021_reconcile_legacy_publication.sql` removes public state from legacy rows that fail the canonical URL, application URL, verification or review-date requirements.
+- `0022_block_unauthorised_workopia_republishing.sql` disables Workopia sync, marks it manual-only and closes its open records while preserving audit traceability.
+
+The disposable PostgreSQL suite was run locally with all 23 migrations applied: 14 core and toolkit isolation tests passed, including the student self-approval denial and administrator review path. Migrations `0021` and `0022` were then applied to the authorised Supabase project. Follow-up production verification found zero invalid public rows, eight curated resources (3 career, 3 learning, 2 support), and Workopia disabled with all 1,159 linked records closed and retained for traceability.

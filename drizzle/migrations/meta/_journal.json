@@ -148,6 +148,20 @@
       "when": 1796481121100,
       "tag": "0020_seed_official_curated_resources",
       "breakpoints": false
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796481883728,
+      "tag": "0021_reconcile_legacy_publication",
+      "breakpoints": false
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796481883729,
+      "tag": "0022_block_unauthorised_workopia_republishing",
+      "breakpoints": false
     }
   ]
 }

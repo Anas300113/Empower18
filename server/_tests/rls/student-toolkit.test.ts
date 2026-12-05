@@ -117,7 +117,16 @@ describeWithDatabase("RLS — student toolkit ownership and publication", () => 
 
   it("exposes published resources but prevents student writes", async () => {
     await withUser("studentA", async (tx, ids) => {
-      expect((await tx`SELECT id FROM public.curated_resources ORDER BY id`).map(row => row.id)).toEqual([ids.resourcePublished]);
+      expect(
+        (
+          await tx`
+            SELECT id
+            FROM public.curated_resources
+            WHERE id IN (${ids.resourcePublished}, ${ids.resourceDraft})
+            ORDER BY id
+          `
+        ).map(row => row.id)
+      ).toEqual([ids.resourcePublished]);
       await expect(tx`
         INSERT INTO public.curated_resources (kind, title, summary, official_url, source_url, is_published)
         VALUES ('learning', 'Student resource', 'x', 'https://example.com/x', 'https://example.com/x', true)
