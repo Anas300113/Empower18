@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { careers, notifications, supportItems } from "@/data";
+import { careers, supportItems } from "@/data";
 import { trpc } from "@/lib/trpc";
 import {
   ArrowDownUp,
@@ -448,9 +448,10 @@ export function Dashboard() {
     enabled: Boolean(user),
   });
   const applicationsQuery = trpc.applications.list.useQuery();
-  const activeApplications = applicationsQuery.data?.filter(
-    item => !["offer", "rejected", "withdrawn"].includes(item.stage)
-  ).length ?? 0;
+  const activeApplications =
+    applicationsQuery.data?.filter(
+      item => !["offer", "rejected", "withdrawn"].includes(item.stage)
+    ).length ?? 0;
   const firstName = user?.user_metadata?.name?.split(" ")[0] ?? "Alex";
   const savedCount = savedQuery.data?.length ?? 0;
   const catalogueCount = opportunitiesQuery.data?.total ?? 0;
@@ -463,92 +464,180 @@ export function Dashboard() {
     const currentlySaved = Boolean(
       savedQuery.data?.some(saved => saved.opportunityId === opportunityId)
     );
-    (currentlySaved ? unsaveOpportunity : saveOpportunity).mutate({ opportunityId });
+    (currentlySaved ? unsaveOpportunity : saveOpportunity).mutate({
+      opportunityId,
+    });
   };
 
   return (
-    <PlatformShell title={`Good morning, ${firstName}`} eyebrow="Your opportunity desk">
+    <PlatformShell
+      title={`Good morning, ${firstName}`}
+      eyebrow="Your opportunity desk"
+    >
       <section className="dashboard-command-hero">
         <div>
-          <span className="dashboard-kicker"><Sparkles size={14} /> A clearer next step</span>
+          <span className="dashboard-kicker">
+            <Sparkles size={14} /> A clearer next step
+          </span>
           <h2>Small steps add up.</h2>
           <p>
-            Explore real opportunities, save the ones that feel right, and keep your next action close at hand.
+            Explore real opportunities, save the ones that feel right, and keep
+            your next action close at hand.
           </p>
           <div className="inline-actions">
-            <Link href="/opportunities" className="button button-primary">Explore opportunities <ArrowRight size={16} /></Link>
-            <Link href="/applications" className="button button-outline">Open my tracker <ListChecks size={15} /></Link>
+            <Link href="/opportunities" className="button button-primary">
+              Explore opportunities <ArrowRight size={16} />
+            </Link>
+            <Link href="/applications" className="button button-outline">
+              Open my tracker <ListChecks size={15} />
+            </Link>
           </div>
         </div>
         <div className="dashboard-focus-card">
-          <div className="dashboard-focus-topline"><span>Focus this week</span><Target size={17} /></div>
-          <strong>{activeApplications > 0 ? `${activeApplications} next ${activeApplications === 1 ? "step" : "steps"}` : "Find your first fit"}</strong>
-          <span>{activeApplications > 0 ? "Keep momentum in your application tracker." : "Start with one opportunity worth a closer look."}</span>
-          <Link href={activeApplications > 0 ? "/applications" : "/opportunities"} className="dashboard-focus-link">{activeApplications > 0 ? "View tracker" : "Start exploring"} <ArrowRight size={14} /></Link>
+          <div className="dashboard-focus-topline">
+            <span>Focus this week</span>
+            <Target size={17} />
+          </div>
+          <strong>
+            {activeApplications > 0
+              ? `${activeApplications} next ${activeApplications === 1 ? "step" : "steps"}`
+              : "Find your first fit"}
+          </strong>
+          <span>
+            {activeApplications > 0
+              ? "Keep momentum in your application tracker."
+              : "Start with one opportunity worth a closer look."}
+          </span>
+          <Link
+            href={activeApplications > 0 ? "/applications" : "/opportunities"}
+            className="dashboard-focus-link"
+          >
+            {activeApplications > 0 ? "View tracker" : "Start exploring"}{" "}
+            <ArrowRight size={14} />
+          </Link>
         </div>
       </section>
 
-      <section className="dashboard-metrics" aria-label="Your opportunity overview">
+      <section
+        className="dashboard-metrics"
+        aria-label="Your opportunity overview"
+      >
         <div className="dashboard-metric dashboard-metric-featured">
           <span className="metric-label">Saved for later</span>
           <strong>{savedCount}</strong>
           <span className="metric-helper">Ideas worth returning to</span>
-          <Link href="/opportunities" className="metric-link">View saved <ArrowRight size={14} /></Link>
+          <Link href="/opportunities" className="metric-link">
+            View saved <ArrowRight size={14} />
+          </Link>
         </div>
         <div className="dashboard-metric">
           <span className="metric-label">Published now</span>
           <strong>{opportunitiesQuery.isLoading ? "—" : catalogueCount}</strong>
           <span className="metric-helper">Listings currently available</span>
-          <Link href="/opportunities" className="metric-link">Browse catalogue <ArrowRight size={14} /></Link>
+          <Link href="/opportunities" className="metric-link">
+            Browse catalogue <ArrowRight size={14} />
+          </Link>
         </div>
         <div className="dashboard-metric">
           <span className="metric-label">In progress</span>
-          <strong>{applicationsQuery.isLoading ? "—" : activeApplications}</strong>
+          <strong>
+            {applicationsQuery.isLoading ? "—" : activeApplications}
+          </strong>
           <span className="metric-helper">Private tracker steps</span>
-          <Link href="/applications" className="metric-link">Open tracker <ArrowRight size={14} /></Link>
+          <Link href="/applications" className="metric-link">
+            Open tracker <ArrowRight size={14} />
+          </Link>
         </div>
       </section>
 
       <div className="dashboard-workspace">
         <section className="dashboard-feed">
           <div className="dashboard-section-heading">
-            <div><span className="eyebrow">Fresh from the catalogue</span><h2>Recently published</h2></div>
-            <Link href="/opportunities" className="text-link">See all <ArrowRight size={14} /></Link>
+            <div>
+              <span className="eyebrow">Fresh from the catalogue</span>
+              <h2>Recently published</h2>
+            </div>
+            <Link href="/opportunities" className="text-link">
+              See all <ArrowRight size={14} />
+            </Link>
           </div>
-          {opportunitiesQuery.isLoading && <p className="field-hint">Loading published opportunities…</p>}
-          {opportunitiesQuery.isError && <p className="field-hint">We could not load published opportunities yet. Try Explore again shortly.</p>}
+          {opportunitiesQuery.isLoading && (
+            <p className="field-hint">Loading published opportunities…</p>
+          )}
+          {opportunitiesQuery.isError && (
+            <p className="field-hint">
+              We could not load published opportunities yet. Try Explore again
+              shortly.
+            </p>
+          )}
           {opportunitiesQuery.data?.items.map(item => (
             <OpportunityRow
               key={item.id}
               opportunity={item as OpportunityApiItem}
-              saved={Boolean(savedQuery.data?.some(saved => saved.opportunityId === item.id))}
+              saved={Boolean(
+                savedQuery.data?.some(saved => saved.opportunityId === item.id)
+              )}
               onSave={() => toggleSaved(item.id)}
             />
           ))}
-          {!opportunitiesQuery.isLoading && opportunitiesQuery.data?.items.length === 0 && (
-            <div className="empty-state"><Compass size={28} /><h3>The opportunity catalogue is being built.</h3><p>There are no published opportunities matching this view yet.</p></div>
-          )}
+          {!opportunitiesQuery.isLoading &&
+            opportunitiesQuery.data?.items.length === 0 && (
+              <div className="empty-state">
+                <Compass size={28} />
+                <h3>The opportunity catalogue is being built.</h3>
+                <p>
+                  There are no published opportunities matching this view yet.
+                </p>
+              </div>
+            )}
         </section>
 
         <aside className="dashboard-sidebar">
           <section className="dashboard-activity panel">
-            <div className="dashboard-section-heading compact"><div><span className="eyebrow">Keep moving</span><h2>Activity</h2></div><ListChecks size={18} /></div>
+            <div className="dashboard-section-heading compact">
+              <div>
+                <span className="eyebrow">Keep moving</span>
+                <h2>Activity</h2>
+              </div>
+              <ListChecks size={18} />
+            </div>
             {applicationsQuery.data?.slice(0, 3).map(item => (
-              <Link key={item.id} href="/applications" className="dashboard-activity-row">
+              <Link
+                key={item.id}
+                href="/applications"
+                className="dashboard-activity-row"
+              >
                 <span className={`dashboard-activity-dot ${item.stage}`} />
-                <span><strong>{item.opportunity.title}</strong><small>{item.stage.replaceAll("_", " ")}</small></span>
+                <span>
+                  <strong>{item.opportunity.title}</strong>
+                  <small>{item.stage.replaceAll("_", " ")}</small>
+                </span>
                 <ArrowRight size={14} />
               </Link>
             ))}
-            {applicationsQuery.data?.length === 0 && <p className="dashboard-empty-copy">Your tracker is ready when you are. Save an opportunity and turn interest into a next step.</p>}
-            <Link href="/applications" className="dashboard-panel-link">Open application tracker <ArrowRight size={14} /></Link>
+            {applicationsQuery.data?.length === 0 && (
+              <p className="dashboard-empty-copy">
+                Your tracker is ready when you are. Save an opportunity and turn
+                interest into a next step.
+              </p>
+            )}
+            <Link href="/applications" className="dashboard-panel-link">
+              Open application tracker <ArrowRight size={14} />
+            </Link>
           </section>
           <section className="dashboard-support-card">
-            <span className="support-icon"><HeartHandshake size={19} /></span>
+            <span className="support-icon">
+              <HeartHandshake size={19} />
+            </span>
             <span className="eyebrow">A human option</span>
             <h3>Not sure what to do next?</h3>
-            <p>Talk through options with a trusted organisation. You do not need to have the right words ready.</p>
-            <Link href="/support" className="button button-outline">Find support <ArrowRight size={15} /></Link>
+            <p>
+              Talk through options with a trusted organisation. You do not need
+              to have the right words ready.
+            </p>
+            <Link href="/support" className="button button-outline">
+              Find support <ArrowRight size={15} />
+            </Link>
           </section>
         </aside>
       </div>
@@ -569,7 +658,10 @@ export function Explore() {
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    const timer = window.setTimeout(
+      () => setDebouncedSearch(search.trim()),
+      250
+    );
     return () => window.clearTimeout(timer);
   }, [search]);
   const filters = trpc.opportunities.filters.useQuery();
@@ -655,13 +747,16 @@ export function Explore() {
           aria-controls="opportunity-filters"
           aria-label="Show opportunity filters"
         >
-          <Filter size={16} /> Filters{activeFilters.length ? ` (${activeFilters.length})` : ""}
+          <Filter size={16} /> Filters
+          {activeFilters.length ? ` (${activeFilters.length})` : ""}
         </button>
       </div>
       {activeFilters.length > 0 && (
         <div className="active-filter-row" aria-label="Active filters">
           {activeFilters.map(filter => (
-            <span className="active-filter" key={filter}>{filter}</span>
+            <span className="active-filter" key={filter}>
+              {filter}
+            </span>
           ))}
           <button className="button button-quiet" onClick={clearFilters}>
             Clear all
@@ -756,8 +851,8 @@ export function Explore() {
           <strong>{query.data?.total ?? 0}</strong> published opportunities
         </span>
         <span className="summary-note">
-          <ShieldCheck size={14} /> Source checks and publication safeguards
-          are applied before listings go live
+          <ShieldCheck size={14} /> Source checks and publication safeguards are
+          applied before listings go live
         </span>
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">
@@ -788,20 +883,18 @@ export function Explore() {
       {!query.isLoading && !query.isError && (
         <div className="opportunity-list" aria-busy={query.isFetching}>
           {query.data?.items.map(item => {
-              const isSaved = Boolean(
-                saved.data?.some(
-                  savedItem => savedItem.opportunityId === item.id
-                )
-              );
-              return (
-                <OpportunityRow
-                  key={item.id}
-                  opportunity={item as OpportunityApiItem}
-                  saved={isSaved}
-                  onSave={() => toggleSave(item.id, isSaved)}
-                />
-              );
-            })}
+            const isSaved = Boolean(
+              saved.data?.some(savedItem => savedItem.opportunityId === item.id)
+            );
+            return (
+              <OpportunityRow
+                key={item.id}
+                opportunity={item as OpportunityApiItem}
+                saved={isSaved}
+                onSave={() => toggleSave(item.id, isSaved)}
+              />
+            );
+          })}
           {query.data?.items.length === 0 && (
             <div className="empty-state">
               <Search size={28} />
@@ -1091,7 +1184,23 @@ export function OpportunityDetail({ id }: { id?: string }) {
 
 export function Careers() {
   const [selected, setSelected] = useState("design");
-  const chosen = careers.find(item => item.id === selected) || careers[0];
+  const careerResources = trpc.resources.list.useQuery({ kind: "career" });
+  const availableCareers = careerResources.data?.length
+    ? careerResources.data.map(resource => ({
+        id: resource.id,
+        title: resource.title,
+        group: resource.organisation ?? "Source-backed career",
+        description: resource.summary,
+        skills: resource.tags,
+        routes: resource.route ? [resource.route] : ["Explore the source"],
+        accent: "blue",
+      }))
+    : careers;
+  const savePathway = trpc.resources.pathway.save.useMutation({
+    onSuccess: () => toast.success("Saved privately to your pathway plans."),
+  });
+  const chosen =
+    availableCareers.find(item => item.id === selected) || availableCareers[0];
   return (
     <PlatformShell title="Career explorer" eyebrow="Understand what could fit">
       <div className="explorer-hero">
@@ -1119,7 +1228,7 @@ export function Careers() {
             href="/onboarding"
           />
           <div className="career-grid">
-            {careers.map(career => (
+            {availableCareers.map(career => (
               <button
                 key={career.id}
                 className={
@@ -1181,6 +1290,23 @@ export function Careers() {
           >
             Find related opportunities <ArrowRight size={16} />
           </Link>
+          <button
+            className="button button-outline full-width"
+            onClick={() =>
+              savePathway.mutate({
+                title: chosen.title,
+                route: chosen.routes[0] ?? null,
+                goal: chosen.description,
+                steps: chosen.routes.map(route => ({
+                  title: `Explore ${route}`,
+                  done: false,
+                })),
+              })
+            }
+            disabled={savePathway.isPending}
+          >
+            {savePathway.isPending ? "Saving…" : "Save this pathway privately"}
+          </button>
         </aside>
       </div>
     </PlatformShell>
@@ -1454,6 +1580,7 @@ export function Applications() {
 }
 
 export function Tools() {
+  const learningResources = trpc.resources.list.useQuery({ kind: "learning" });
   const tools = [
     {
       icon: FileText,
@@ -1507,9 +1634,18 @@ export function Tools() {
               </span>
               <h2>{tool.title}</h2>
               <p>{tool.copy}</p>
-              <p className="field-hint">
-                This preparation tool is not available yet.
-              </p>
+              {tool.title === "CV builder" ? (
+                <Link
+                  href="/tools/cv"
+                  className="button button-primary tool-card-action"
+                >
+                  {tool.cta} <ArrowRight size={15} />
+                </Link>
+              ) : (
+                <p className="field-hint">
+                  This preparation tool is not available yet.
+                </p>
+              )}
             </div>
           );
         })}
@@ -1519,6 +1655,30 @@ export function Tools() {
         link="See the learning centre"
         href="/support"
       />
+      {learningResources.data?.length ? (
+        <div className="resource-row">
+          {learningResources.data.map(resource => (
+            <div key={resource.id}>
+              <span className="resource-tag">LEARNING</span>
+              <h3>{resource.title}</h3>
+              <p>{resource.summary}</p>
+              <a
+                href={resource.officialUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-link"
+              >
+                Open official resource <ExternalLink size={13} />
+              </a>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="field-hint">
+          Approved learning resources will appear here after an administrator
+          reviews their source and eligibility.
+        </p>
+      )}
       <div className="resource-row">
         <div>
           <span className="resource-tag">GUIDE</span>
@@ -1541,10 +1701,18 @@ export function Tools() {
 }
 
 export function NotificationsPage() {
-  const [visibleNotifications, setVisibleNotifications] =
-    useState(notifications);
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [weekly, setWeekly] = useState(true);
+  const utils = trpc.useUtils();
+  const notificationQuery = trpc.notifications.list.useQuery();
+  const preferencesQuery = trpc.notifications.preferences.useQuery();
+  const markRead = trpc.notifications.markRead.useMutation({
+    onSuccess: () => utils.notifications.list.invalidate(),
+  });
+  const updatePreferences = trpc.notifications.updatePreferences.useMutation({
+    onSuccess: () => utils.notifications.preferences.invalidate(),
+  });
+  const visibleNotifications = notificationQuery.data ?? [];
+  const emailAlerts = preferencesQuery.data?.emailEnabled ?? false;
+  const weekly = preferencesQuery.data?.newOpportunities ?? false;
   return (
     <PlatformShell
       title="Notifications"
@@ -1554,24 +1722,24 @@ export function NotificationsPage() {
         <div className="notification-list">
           {visibleNotifications.map(item => (
             <div className="notification-card" key={item.id}>
-              <span className={`notification-icon ${item.tone}`}>
+              <span
+                className={`notification-icon ${item.isRead ? "green" : "blue"}`}
+              >
                 <Bell size={17} />
               </span>
               <div>
                 <strong>{item.title}</strong>
-                <p>{item.detail}</p>
-                <small>{item.time}</small>
+                <p>{item.content}</p>
+                <small>
+                  {new Date(item.createdAt).toLocaleDateString("en-GB")}
+                </small>
               </div>
               <button
                 className="icon-button"
-                aria-label={`Dismiss notification: ${item.title}`}
-                onClick={() =>
-                  setVisibleNotifications(current =>
-                    current.filter(notification => notification.id !== item.id)
-                  )
-                }
+                aria-label={`${item.isRead ? "Read" : "Mark read"}: ${item.title}`}
+                onClick={() => markRead.mutate({ id: item.id })}
               >
-                <X size={15} />
+                {item.isRead ? <X size={15} /> : <Check size={15} />}
               </button>
             </div>
           ))}
@@ -1586,22 +1754,36 @@ export function NotificationsPage() {
           <PreferenceRow
             label="New opportunities that match me"
             on={emailAlerts}
-            onToggle={() => setEmailAlerts(!emailAlerts)}
+            onToggle={() =>
+              updatePreferences.mutate({ emailEnabled: !emailAlerts })
+            }
           />
           <PreferenceRow
             label="Closing-date reminders"
-            on={true}
-            onToggle={() => undefined}
+            on={preferencesQuery.data?.deadlineReminders ?? false}
+            onToggle={() =>
+              updatePreferences.mutate({
+                deadlineReminders: !(
+                  preferencesQuery.data?.deadlineReminders ?? false
+                ),
+              })
+            }
           />
           <PreferenceRow
             label="Weekly opportunity digest"
             on={weekly}
-            onToggle={() => setWeekly(!weekly)}
+            onToggle={() =>
+              updatePreferences.mutate({ newOpportunities: !weekly })
+            }
           />
           <PreferenceRow
             label="Events and programme reminders"
-            on={false}
-            onToggle={() => undefined}
+            on={preferencesQuery.data?.inAppEnabled ?? false}
+            onToggle={() =>
+              updatePreferences.mutate({
+                inAppEnabled: !(preferencesQuery.data?.inAppEnabled ?? false),
+              })
+            }
           />
           <Link href="/settings" className="text-link">
             Manage privacy and consent <ArrowRight size={14} />
@@ -1637,6 +1819,19 @@ function PreferenceRow({
 }
 
 export function Support() {
+  const { roles } = useAuth();
+  const supportResources = trpc.resources.list.useQuery({ kind: "support" });
+  const [requestType, setRequestType] = useState<
+    "group_event" | "career_advice" | "support_referral"
+  >("career_advice");
+  const [requestMessage, setRequestMessage] = useState("");
+  const request = trpc.mentoring.request.useMutation({
+    onSuccess: () => {
+      toast.success("Request sent for staff review.");
+      setRequestMessage("");
+    },
+    onError: error => toast.error(error.message),
+  });
   return (
     <PlatformShell
       title="Support and signposting"
@@ -1662,14 +1857,33 @@ export function Support() {
         </div>
       </div>
       <div className="support-grid">
-        {supportItems.map(item => (
+        {(supportResources.data?.length
+          ? supportResources.data.map(item => ({
+              title: item.title,
+              description: item.summary,
+              organisation: item.organisation ?? "Source-backed support",
+              kind: "Verified resource",
+              officialUrl: item.officialUrl,
+            }))
+          : supportItems
+        ).map(item => (
           <div className="support-card" key={item.title}>
             <span className="support-card-tag">{item.kind}</span>
             <h3>{item.title}</h3>
             <p>{item.description}</p>
             <strong>{item.organisation}</strong>
             <span className="field-hint">
-              Contact this organisation through its official channels.
+              {"officialUrl" in item ? (
+                <a
+                  href={String(item.officialUrl)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open official support information
+                </a>
+              ) : (
+                "Contact this organisation through its official channels."
+              )}
             </span>
           </div>
         ))}
@@ -1691,6 +1905,52 @@ export function Support() {
           someone is at immediate risk.
         </span>
       </div>
+      {roles.includes("student") && (
+        <div className="panel preference-panel">
+          <p className="eyebrow">Staff-mediated support</p>
+          <h2>Ask for a supported next step.</h2>
+          <p>
+            This is not a private chat with an unknown adult. A responsible
+            organisation must review any request before contact or a group
+            event.
+          </p>
+          <label className="field-label" htmlFor="support-request-type">
+            What would help?
+          </label>
+          <select
+            id="support-request-type"
+            className="text-input"
+            value={requestType}
+            onChange={event =>
+              setRequestType(event.target.value as typeof requestType)
+            }
+          >
+            <option value="career_advice">Career advice</option>
+            <option value="support_referral">Support referral</option>
+            <option value="group_event">Approved group event</option>
+          </select>
+          <label className="field-label" htmlFor="support-request-message">
+            What would you like staff to know?
+          </label>
+          <textarea
+            id="support-request-message"
+            className="text-input"
+            rows={4}
+            value={requestMessage}
+            onChange={event => setRequestMessage(event.target.value)}
+            maxLength={3000}
+          />
+          <button
+            className="button button-primary"
+            disabled={request.isPending || requestMessage.trim().length < 10}
+            onClick={() =>
+              request.mutate({ requestType, message: requestMessage })
+            }
+          >
+            {request.isPending ? "Sending…" : "Send for staff review"}
+          </button>
+        </div>
+      )}
     </PlatformShell>
   );
 }
@@ -1929,13 +2189,14 @@ export function Admin() {
     },
     onError: error => toast.error(error.message),
   });
-  const clearClassificationReview = trpc.admin.opportunities.updateDraft.useMutation({
-    onSuccess: () => {
-      refreshAdmin();
-      toast.success("Classification marked as reviewed.");
-    },
-    onError: error => toast.error(error.message),
-  });
+  const clearClassificationReview =
+    trpc.admin.opportunities.updateDraft.useMutation({
+      onSuccess: () => {
+        refreshAdmin();
+        toast.success("Classification marked as reviewed.");
+      },
+      onError: error => toast.error(error.message),
+    });
   const transition = trpc.admin.opportunities.approveAndPublish.useMutation({
     onSuccess: () => {
       utils.admin.opportunities.list.invalidate();
@@ -2380,189 +2641,199 @@ export function Admin() {
               {list.data?.map(item => {
                 const blockers = publicationBlockers(item);
                 return (
-                <div className="admin-row" key={item.id}>
-                  <div>
-                    <strong>{item.title}</strong>
-                    <small>
-                      {item.organisationName || "Organisation not supplied"} ·{" "}
-                      {item.status} ·{" "}
-                      {item.verifiedAt
-                        ? `verified ${formatDate(item.verifiedAt)}`
-                        : "not verified"}
-                    </small>
-                    {item.classificationNeedsReview && (
-                      <>
-                        <small className="admin-warning">
-                          Classification requires administrator review before verification.
-                        </small>
-                        {item.status !== "published" && (
+                  <div className="admin-row" key={item.id}>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <small>
+                        {item.organisationName || "Organisation not supplied"} ·{" "}
+                        {item.status} ·{" "}
+                        {item.verifiedAt
+                          ? `verified ${formatDate(item.verifiedAt)}`
+                          : "not verified"}
+                      </small>
+                      {item.classificationNeedsReview && (
+                        <>
+                          <small className="admin-warning">
+                            Classification requires administrator review before
+                            verification.
+                          </small>
+                          {item.status !== "published" && (
+                            <button
+                              className="button button-outline"
+                              disabled={clearClassificationReview.isPending}
+                              onClick={() =>
+                                clearClassificationReview.mutate({
+                                  id: item.id,
+                                  changes: { classificationNeedsReview: false },
+                                })
+                              }
+                            >
+                              Mark classification reviewed
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {item.status === "pending_review" &&
+                        blockers.length > 0 && (
+                          <small className="admin-blockers">
+                            Publish checklist: {blockers.join(", ")}.
+                          </small>
+                        )}
+                    </div>
+                    <span className="admin-state">
+                      {item.status.replaceAll("_", " ")}
+                    </span>
+                    <div className="row-actions">
+                      {["draft", "pending_review", "paused"].includes(
+                        item.status
+                      ) && (
+                        <button
+                          className="button button-outline"
+                          onClick={() => beginEdit(item)}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {item.status === "draft" && (
+                        <button
+                          className="button button-outline"
+                          disabled={submitForReview.isPending}
+                          onClick={() =>
+                            submitForReview.mutate({ id: item.id })
+                          }
+                        >
+                          {submitForReview.isPending
+                            ? "Submitting…"
+                            : "Submit for review"}
+                        </button>
+                      )}
+                      {item.status === "pending_review" && (
+                        <>
                           <button
                             className="button button-outline"
-                            disabled={clearClassificationReview.isPending}
+                            onClick={() => {
+                              setVerificationTarget(item);
+                              setVerificationEvidence("");
+                              setNextReviewAt("");
+                            }}
+                          >
+                            Verify
+                          </button>
+                          <button
+                            className="button button-outline"
+                            disabled={
+                              blockers.length > 0 || transition.isPending
+                            }
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  "Publish this opportunity after confirming its source and evidence?"
+                                )
+                              )
+                                transition.mutate({ id: item.id });
+                            }}
+                          >
+                            Publish
+                          </button>
+                          <button
+                            className="icon-button"
+                            aria-label={`Return ${item.title} for changes`}
                             onClick={() =>
-                              clearClassificationReview.mutate({
+                              returnForChanges.mutate({
                                 id: item.id,
-                                changes: { classificationNeedsReview: false },
+                                reason:
+                                  "Please complete the verification review.",
                               })
                             }
                           >
-                            Mark classification reviewed
+                            <ArrowLeft size={16} />
                           </button>
-                        )}
-                      </>
-                    )}
-                    {item.status === "pending_review" && blockers.length > 0 && (
-                      <small className="admin-blockers">
-                        Publish checklist: {blockers.join(", ")}.
-                      </small>
-                    )}
-                  </div>
-                  <span className="admin-state">
-                    {item.status.replaceAll("_", " ")}
-                  </span>
-                  <div className="row-actions">
-                    {["draft", "pending_review", "paused"].includes(
-                      item.status
-                    ) && (
-                      <button
-                        className="button button-outline"
-                        onClick={() => beginEdit(item)}
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {item.status === "draft" && (
-                      <button
-                        className="button button-outline"
-                        disabled={submitForReview.isPending}
-                        onClick={() => submitForReview.mutate({ id: item.id })}
-                      >
-                        {submitForReview.isPending ? "Submitting…" : "Submit for review"}
-                      </button>
-                    )}
-                    {item.status === "pending_review" && (
-                      <>
+                        </>
+                      )}
+                      {item.status === "published" && (
                         <button
                           className="button button-outline"
-                          onClick={() => {
-                            setVerificationTarget(item);
-                            setVerificationEvidence("");
-                            setNextReviewAt("");
-                          }}
-                        >
-                          Verify
-                        </button>
-                        <button
-                          className="button button-outline"
-                          disabled={blockers.length > 0 || transition.isPending}
                           onClick={() => {
                             if (
                               window.confirm(
-                                "Publish this opportunity after confirming its source and evidence?"
+                                "Pause this opportunity and require fresh verification before republishing?"
                               )
                             )
-                              transition.mutate({ id: item.id });
+                              pause.mutate({
+                                id: item.id,
+                                reason:
+                                  "Paused by administrator for fresh verification.",
+                              });
                           }}
                         >
-                          Publish
+                          Pause
                         </button>
+                      )}
+                      {item.status === "paused" && (
                         <button
-                          className="icon-button"
-                          aria-label={`Return ${item.title} for changes`}
+                          className="button button-outline"
                           onClick={() =>
-                            returnForChanges.mutate({
+                            reactivateForReview.mutate({
                               id: item.id,
                               reason:
-                                "Please complete the verification review.",
+                                "Reactivated for fresh verification review.",
                             })
                           }
                         >
-                          <ArrowLeft size={16} />
+                          Reactivate for review
                         </button>
-                      </>
-                    )}
-                    {item.status === "published" && (
+                      )}
+                      {item.status === "published" && (
+                        <button
+                          className="icon-button"
+                          aria-label={`Close ${item.title}`}
+                          onClick={() => {
+                            if (window.confirm("Close this opportunity?"))
+                              close.mutate({
+                                id: item.id,
+                                reason: "Closed by administrator.",
+                              });
+                          }}
+                        >
+                          <X size={16} />
+                        </button>
+                      )}
                       <button
-                        className="button button-outline"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Pause this opportunity and require fresh verification before republishing?"
-                            )
-                          )
-                            pause.mutate({
-                              id: item.id,
-                              reason:
-                                "Paused by administrator for fresh verification.",
-                            });
-                        }}
-                      >
-                        Pause
-                      </button>
-                    )}
-                    {item.status === "paused" && (
-                      <button
-                        className="button button-outline"
+                        className="button button-quiet"
                         onClick={() =>
-                          reactivateForReview.mutate({
-                            id: item.id,
-                            reason:
-                              "Reactivated for fresh verification review.",
-                          })
+                          setHistoryTargetId(
+                            historyTargetId === item.id ? null : item.id
+                          )
                         }
                       >
-                        Reactivate for review
+                        {historyTargetId === item.id
+                          ? "Hide history"
+                          : "History"}
                       </button>
-                    )}
-                    {item.status === "published" && (
-                      <button
-                        className="icon-button"
-                        aria-label={`Close ${item.title}`}
-                        onClick={() => {
-                          if (window.confirm("Close this opportunity?"))
-                            close.mutate({
-                              id: item.id,
-                              reason: "Closed by administrator.",
-                            });
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    )}
-                    <button
-                      className="button button-quiet"
-                      onClick={() =>
-                        setHistoryTargetId(
-                          historyTargetId === item.id ? null : item.id
-                        )
-                      }
-                    >
-                      {historyTargetId === item.id ? "Hide history" : "History"}
-                    </button>
-                  </div>
-                  {historyTargetId === item.id && (
-                    <div
-                      className="admin-subpanel"
-                      style={{ gridColumn: "1 / -1" }}
-                    >
-                      {verificationHistory.isLoading && (
-                        <p className="field-hint">
-                          Loading verification history…
-                        </p>
-                      )}
-                      {verificationHistory.data?.map(event => (
-                        <div key={event.id} className="audit-changes">
-                          <strong>{event.event.replaceAll("_", " ")}</strong>
-                          <small>
-                            {formatDate(event.createdAt)} ·{" "}
-                            {event.actorUserId?.slice(0, 8) || "deleted user"}
-                          </small>
-                          {event.reason && <p>{event.reason}</p>}
-                        </div>
-                      ))}
                     </div>
-                  )}
-                </div>
+                    {historyTargetId === item.id && (
+                      <div
+                        className="admin-subpanel"
+                        style={{ gridColumn: "1 / -1" }}
+                      >
+                        {verificationHistory.isLoading && (
+                          <p className="field-hint">
+                            Loading verification history…
+                          </p>
+                        )}
+                        {verificationHistory.data?.map(event => (
+                          <div key={event.id} className="audit-changes">
+                            <strong>{event.event.replaceAll("_", " ")}</strong>
+                            <small>
+                              {formatDate(event.createdAt)} ·{" "}
+                              {event.actorUserId?.slice(0, 8) || "deleted user"}
+                            </small>
+                            {event.reason && <p>{event.reason}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
               {!list.isLoading && list.data?.length === 0 && (

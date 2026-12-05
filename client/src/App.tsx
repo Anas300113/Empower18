@@ -17,6 +17,7 @@ import { useAuth } from "./_core/hooks/useAuth";
 const Admin = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Admin })));
 const Applications = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Applications })));
 const Careers = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Careers })));
+const CvBuilder = lazy(() => import("@/pages/CvBuilder"));
 const Dashboard = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Dashboard })));
 const Explore = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Explore })));
 const NotificationsPage = lazy(() => import("@/pages/Platform").then(module => ({ default: module.NotificationsPage })));
@@ -58,6 +59,7 @@ function Router() {
     <Route path="/opportunities/:id">{params => <OpportunityDetail id={params.id} />}</Route>
     <Route path="/careers"><StudentGate><Careers /></StudentGate></Route>
     <Route path="/applications"><StudentGate><Applications /></StudentGate></Route>
+    <Route path="/tools/cv"><StudentGate><CvBuilder /></StudentGate></Route>
     <Route path="/tools"><StudentGate><Tools /></StudentGate></Route>
     <Route path="/notifications"><StudentGate><NotificationsPage /></StudentGate></Route>
     <Route path="/support" component={Support} />

@@ -121,6 +121,17 @@ export const organisationTypeEnum = pgEnum("organisation_type", [
   "agency",
   "other",
 ]);
+export const curatedResourceKindEnum = pgEnum("curated_resource_kind", [
+  "career",
+  "learning",
+  "support",
+]);
+export const mentoringRequestStatusEnum = pgEnum("mentoring_request_status", [
+  "pending",
+  "approved",
+  "declined",
+  "withdrawn",
+]);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Legacy users table retained to represent the existing database object.
@@ -656,6 +667,135 @@ export const resumes = pgTable(
 
 export type Resume = typeof resumes.$inferSelect;
 export type InsertResume = typeof resumes.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Structured CV documents — private student-owned content
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const cvDocuments = pgTable(
+  "cv_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 120 }).notNull(),
+    template: varchar("template", { length: 32 }).notNull().default("clean"),
+    content: jsonb("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    index("cv_documents_user_id_idx").on(t.userId),
+    index("cv_documents_updated_at_idx").on(t.updatedAt),
+  ]
+).enableRLS();
+
+export type CvDocument = typeof cvDocuments.$inferSelect;
+export type InsertCvDocument = typeof cvDocuments.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Curated career, learning and support resources — source-backed content
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const curatedResources = pgTable(
+  "curated_resources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: curatedResourceKindEnum("kind").notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    summary: text("summary").notNull(),
+    organisation: varchar("organisation", { length: 255 }),
+    officialUrl: varchar("official_url", { length: 1024 }).notNull(),
+    sourceUrl: varchar("source_url", { length: 1024 }).notNull(),
+    eligibility: text("eligibility"),
+    location: varchar("location", { length: 255 }),
+    route: varchar("route", { length: 64 }),
+    tags: text("tags").array().notNull().default([]),
+    isPublished: boolean("is_published").notNull().default(false),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewDueAt: timestamp("review_due_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    index("curated_resources_kind_idx").on(t.kind),
+    index("curated_resources_published_idx").on(t.isPublished),
+    index("curated_resources_review_due_idx").on(t.reviewDueAt),
+  ]
+).enableRLS();
+
+export type CuratedResource = typeof curatedResources.$inferSelect;
+export type InsertCuratedResource = typeof curatedResources.$inferInsert;
+
+export const pathwayPlans = pgTable(
+  "pathway_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull(),
+    route: varchar("route", { length: 64 }),
+    goal: text("goal"),
+    steps: jsonb("steps").notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    index("pathway_plans_user_id_idx").on(t.userId),
+    index("pathway_plans_updated_at_idx").on(t.updatedAt),
+  ]
+).enableRLS();
+
+export type PathwayPlan = typeof pathwayPlans.$inferSelect;
+export type InsertPathwayPlan = typeof pathwayPlans.$inferInsert;
+
+export const mentoringRequests = pgTable(
+  "mentoring_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    requestType: varchar("request_type", { length: 64 }).notNull(),
+    message: text("message").notNull(),
+    status: mentoringRequestStatusEnum("status").notNull().default("pending"),
+    reviewedBy: uuid("reviewed_by").references(() => authUsers.id, {
+      onDelete: "set null",
+    }),
+    reviewReason: text("review_reason"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    index("mentoring_requests_user_id_idx").on(t.userId),
+    index("mentoring_requests_status_idx").on(t.status),
+  ]
+).enableRLS();
+
+export type MentoringRequest = typeof mentoringRequests.$inferSelect;
+export type InsertMentoringRequest = typeof mentoringRequests.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Notifications + preferences + outbox

@@ -1,33 +1,29 @@
-# Empower18 MVP TODO
+# Empower18 delivery backlog
 
-- [x] **Public goal-first entry** — Show a clear Empower18 proposition for Warwickshire young people; provide six intent paths for finding opportunities, exploring careers, comparing routes, building a CV, preparing applications, and getting support; include sign-in and demo exploration actions; keep language plain and supportive.
+This backlog records real remaining work. A route or button is not treated as complete until the underlying data, access controls, tests and governance are in place.
 
-- [x] **Student registration and onboarding** — Provide progressive onboarding for name, age band, location/postcode area, education level, career interests, preferred industries/routes, skills and experience, accessibility preferences, and goals; mark school, qualifications and predicted grades as optional; include “Prefer not to say” where appropriate; show progress, back/next controls, and a completion state.
+## P0 — pilot safety and usefulness
 
-- [x] **Student dashboard** — Provide a personal welcome, next-step action, recommended opportunities, deadlines, saved opportunities, application progress, career goals, pathway actions, suggested skills, resources, reminders, notifications, quick links, and progress overview; avoid fabricated outcome percentages.
+- [ ] Apply `0016_cv_documents.sql` to a disposable PostgreSQL database and run two-user RLS isolation tests.
+- [ ] Configure and verify production Supabase, database, deployment and maintenance secrets without exposing them to the browser.
+- [ ] Confirm Workopia permitted use, official source terms and source-owner responsibility.
+- [ ] Run a catalogue quality review for age eligibility, location, deadlines, broken links, duplicates and Warwickshire relevance.
+- [ ] Name a safeguarding lead and approve escalation, incident response, privacy notice, retention schedule and DPIA.
+- [ ] Test the opportunity and CV journeys on mobile, keyboard and assistive technology.
 
-- [x] **Opportunity marketplace** — Support search by keyword; filters for district, category, route, age eligibility, education level, deadline, compensation, working arrangement and verified-only; categories include apprenticeships, work experience, jobs, courses, events, scholarships, competitions, volunteering and support; show responsive list/card views; allow save and add-to-tracker actions.
+## P1 — complete the student toolkit
 
-- [x] **Opportunity detail and verification** — Show organisation, description, responsibilities, eligibility, qualifications, skills, compensation, location, working arrangement, opening/closing dates, application instructions, official source link, source attribution, last verified date, listing status, save, add-to-tracker and report-incorrect actions; clearly distinguish verified and unverified content.
+- [ ] Replace static career cards with source-backed career profiles, route comparisons and private pathway plans.
+- [ ] Add a verified learning-resource catalogue and student progress/credential tracker.
+- [ ] Add a verified support-organisation directory with official URLs, eligibility and review dates.
+- [ ] Persist notifications and preferences; add deduplication, delivery history and email opt-in before enabling a provider.
+- [ ] Add guided application, interview and personal-statement tools without fabricating student experience.
+- [ ] Add Playwright coverage for onboarding, opportunity save/track, CV save/export and admin publication flows.
 
-- [x] **Application tracker** — Support Interested, Preparing, Applied, Assessment, Interview, Offer, Rejected and Withdrawn statuses; show notes, deadlines, interview/assessment dates, reminders, history, list/calendar/kanban-ready navigation, and application statistics without implying unsupported success rates.
+## P2 — governed operations and impact
 
-- [x] **Career explorer and pathway planner** — Provide interest prompts, industry/profession cards, route comparison between university, apprenticeship, T Level, vocational, direct employment and entrepreneurship, required qualifications/skills, relevant experience, employers, progression, and save-roadmap interactions.
-
-- [x] **AI and preparation tools shell** — Provide editable CV builder, cover-letter/application assistant, interview preparation, UCAS/personal-statement helper, explain-suggestion copy, and responsible-AI notes that the tool never invents achievements.
-
-- [x] **Notifications and reminders** — Provide new-opportunity, deadline, application, interview, assessment, saved-listing, mentor/event and weekly-digest settings; show in-app notification states plus email preference controls.
-
-- [x] **Support and safeguarding** — Provide signposting for careers advice, education/training guidance, NEET support, apprenticeship guidance, SEND support, finance, housing, mental wellbeing, youth organisations and employment support; make reporting and safeguarding help visible; note that specialist organisations provide support.
-
-- [x] **Accessibility and privacy** — Use mobile-first responsive layouts, keyboard focus, screen-reader labels, clear typography, contrast-safe semantic colors, accessible forms, helpful errors, loading/empty/success states, reasonable-adjustments support, privacy/consent controls, data deletion/account closure controls, and no unnecessary registration barriers.
-
-- [x] **Administrator-ready foundation** — Provide an admin view concept for users, opportunities, verification, expiry, duplicate/report review, content, resources, events, notifications, permissions, audit logging, data export and impact reporting; keep it clearly separate from the student experience.
-
-- [x] **Technical foundation** — Keep the initialized React/Express/tRPC/Drizzle structure; preserve Manus OAuth; add a route manifest; isolate sample data so database/tRPC procedures can replace it later; keep build, typecheck and dev server commands working.
-
-## Notes for the next increment
-
-This checkpoint is a complete, clickable frontend MVP with realistic sample data and honest prototype labelling. Real account persistence, opportunity ingestion/verification workflows, live organisation links, and database-backed tracker state are intentionally left as the next increment; the existing server, Manus OAuth and Drizzle foundation are preserved for that work.
-
-- [x] **UI/UX Pro Max quality pass** — Apply the supplied guidance for accessibility, 44px+ touch targets, skip navigation, focus visibility, required form fields, explicit control labels, mobile safe-area behavior, predictable navigation, and reduced-motion support; re-run typecheck/build and confirm mobile screenshots after the changes.
+- [ ] Add administrator content operations for careers, learning, support and events.
+- [ ] Build approved group-event mentoring workflows with organisation approval and safeguarding review history.
+- [ ] Implement data export, deletion and retention jobs with audit evidence.
+- [ ] Add aggregate impact measurement with baseline/follow-up instruments and documented limitations.
+- [ ] Add accessibility review and supervised pilot feedback loop.

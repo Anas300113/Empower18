@@ -6,6 +6,12 @@ import { profileRouter } from "./routers/profile";
 import { opportunitiesRouter } from "./routers/opportunities";
 import { adminRouter } from "./routers/admin";
 import { applicationsRouter } from "./routers/applications";
+import { cvRouter } from "./routers/cv";
+import {
+  mentoringRouter,
+  notificationsRouter,
+  resourcesRouter,
+} from "./routers/resources";
 
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -23,6 +29,10 @@ export const appRouter = router({
   profile: profileRouter,
   opportunities: opportunitiesRouter,
   applications: applicationsRouter,
+  cv: cvRouter,
+  resources: resourcesRouter,
+  notifications: notificationsRouter,
+  mentoring: mentoringRouter,
   admin: adminRouter,
 });
 

@@ -113,6 +113,20 @@
       "when": 1795299500000,
       "tag": "0015_one_running_opportunity_sync_per_source",
       "breakpoints": false
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796408635323,
+      "tag": "0016_cv_documents",
+      "breakpoints": false
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796408635324,
+      "tag": "0017_content_pathways_mentoring",
+      "breakpoints": false
     }
   ]
 }
