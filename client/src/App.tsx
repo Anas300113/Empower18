@@ -13,6 +13,7 @@ import { Redirect } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useAuth } from "./_core/hooks/useAuth";
+import Empower18 from "./pages/Empower18";
 
 const Admin = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Admin })));
 const Applications = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Applications })));
@@ -47,7 +48,13 @@ function AdminGate({ children }: { children: React.ReactNode }) {
 
 function Router() {
   return <Suspense fallback={<PageFallback />}><Switch>
-    <Route path="/" component={Home} />
+    {/* Canonical Empower18 UI/UX workspace. */}
+    <Route path="/" component={Empower18} />
+    <Route path="/start" component={Empower18} />
+    <Route path="/signin" component={Empower18} />
+    <Route path="/app/:rest*" component={Empower18} />
+
+    {/* Production backend-backed routes retained for real functionality and permissions. */}
     <Route path="/login" component={Login} />
     <Route path="/register" component={Register} />
     <Route path="/forgot-password" component={ForgotPassword} />
