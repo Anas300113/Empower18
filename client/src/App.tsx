@@ -52,7 +52,9 @@ function Router() {
     <Route path="/" component={Empower18} />
     <Route path="/start" component={Empower18} />
     <Route path="/signin" component={Empower18} />
-    <Route path="/app/:rest*" component={Empower18} />
+    <Route path="/app/explore" component={Empower18} />
+    <Route path="/app/opening/:id" component={Empower18} />
+    <Route path="/app/:rest*"><StudentGate><Empower18 /></StudentGate></Route>
 
     {/* Production backend-backed routes retained for real functionality and permissions. */}
     <Route path="/login" component={Login} />
