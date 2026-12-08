@@ -26,13 +26,14 @@ import {
 } from "../db/mentoring";
 
 const kind = z.enum(["career", "learning", "support"]);
+const httpsUrl = z.string().url().max(1024).refine(value => new URL(value).protocol === "https:", "Only HTTPS links are allowed");
 const resourceFields = z.object({
   kind,
   title: z.string().trim().min(1).max(255),
   summary: z.string().trim().min(1).max(5000),
   organisation: z.string().trim().max(255).nullable().optional(),
-  officialUrl: z.string().url().max(1024),
-  sourceUrl: z.string().url().max(1024),
+  officialUrl: httpsUrl,
+  sourceUrl: httpsUrl,
   eligibility: z.string().trim().max(2000).nullable().optional(),
   location: z.string().trim().max(255).nullable().optional(),
   route: z.string().trim().max(64).nullable().optional(),

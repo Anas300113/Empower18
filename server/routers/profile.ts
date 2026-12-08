@@ -55,7 +55,7 @@ export const profileRouter = router({
   onboarding: studentProcedure
     .input(
       z.object({
-        ageBand: z.string().max(16).optional().nullable(),
+        ageBand: z.string().max(16).refine(value => ["16–17", "18+", "Prefer not to say"].includes(value), "Select an eligible age group").optional().nullable(),
         district: z.string().max(64).optional().nullable(),
         educationLevel: z.string().max(64).optional().nullable(),
         interests: z.array(z.string()).optional(),

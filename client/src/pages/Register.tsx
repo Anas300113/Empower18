@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { signUp } from "@/_core/auth";
 import { toast } from "sonner";
-import { Compass, Lock, Mail, ArrowRight, ArrowLeft } from "lucide-react";
+import { Compass, Lock, Mail, ArrowRight, UserRound } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 export default function Register() {
@@ -45,46 +45,25 @@ export default function Register() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="form-group">
-            <Mail size={16} className="icon-muted mb-2" />
-            <input
-              type="email"
-              placeholder="Email address"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-              disabled={loading}
-              className="input-full"
-              aria-label="Email"
-            />
+            <label htmlFor="register-name">Full name</label>
+            <UserRound size={16} className="icon-muted mb-2" aria-hidden="true" />
+            <input id="register-name" type="text" value={name} onChange={e => setName(e.target.value)} required disabled={loading} className="input-full" autoComplete="name" />
           </div>
 
           <div className="form-group">
-            <Lock size={16} className="icon-muted mb-2" />
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-              disabled={loading}
-              className="input-full"
-              aria-label="Password"
-            />
+            <label htmlFor="register-email">Email address</label>
+            <Mail size={16} className="icon-muted mb-2" aria-hidden="true" />
+            <input id="register-email" type="email" value={email} onChange={e => setEmail(e.target.value)} required disabled={loading} className="input-full" autoComplete="email" />
           </div>
 
           <div className="form-group">
-            <Mail size={16} className="icon-muted mb-2" />
-            <input
-              type="text"
-              placeholder="Full name"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              required
-              disabled={loading}
-              className="input-full"
-              aria-label="Full name"
-            />
+            <label htmlFor="register-password">Password</label>
+            <Lock size={16} className="icon-muted mb-2" aria-hidden="true" />
+            <input id="register-password" type="password" value={password} onChange={e => setPassword(e.target.value)} required disabled={loading} className="input-full" autoComplete="new-password" minLength={8} aria-describedby="password-hint" />
+            <small id="password-hint">Use at least 8 characters.</small>
           </div>
+
+          <label className="consent-row"><input type="checkbox" required disabled={loading} /> <span>I agree to the <Link href="/support">privacy information</Link> and understand that my account details are stored to provide this service.</span></label>
 
           <button
             type="submit"

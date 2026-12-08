@@ -75,9 +75,14 @@ export async function createContext(
       name: verifiedUser.name,
       roles,
     };
-  } catch {
-    // Authentication failed; user remains null.
-    // Public procedures can still execute; protected procedures will throw.
+  } catch (error) {
+    const requestId = opts.req.headers["x-request-id"] || "unknown";
+    console.error("[Auth] context resolution failed", {
+      requestId,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : String(error),
+    });
+    // Authentication failed; user remains null. Protected procedures fail closed.
   }
 
   return {

@@ -49,6 +49,7 @@ export function useAuth(options?: UseAuthOptions) {
       // Ignore logout errors; session is cleared locally regardless.
     } finally {
       setSession(null);
+      for (const key of Object.keys(localStorage)) if (key.startsWith("e18-")) localStorage.removeItem(key);
       await utils.auth.me.invalidate();
       await utils.profile.me.invalidate();
     }
@@ -67,6 +68,7 @@ export function useAuth(options?: UseAuthOptions) {
   return {
     ...state,
     roles: profileQuery.data?.roles ?? [],
+    profileError: profileQuery.error,
     profileLoading: Boolean(session) && profileQuery.isLoading,
     refresh: () => getSession().then((r) => r.ok && setSession(r.data)),
     logout,

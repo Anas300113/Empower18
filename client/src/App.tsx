@@ -32,9 +32,10 @@ function PageFallback() {
 }
 
 function StudentGate({ children }: { children: React.ReactNode }) {
-  const { loading, isAuthenticated, profileLoading } = useAuth();
+  const { loading, isAuthenticated, profileLoading, profileError } = useAuth();
   if (loading || profileLoading) return <main className="container-wide platform-main">Loading your account…</main>;
   if (!isAuthenticated) return <Redirect to="/login" />;
+  if (profileError) return <main className="container-wide platform-main"><h1>We could not load your profile</h1><p>Please refresh and try again. If this continues, contact the programme team.</p></main>;
   return <>{children}</>;
 }
 
@@ -50,14 +51,15 @@ function Router() {
   return <Suspense fallback={<PageFallback />}><Switch>
     {/* Canonical Empower18 UI/UX workspace. */}
     <Route path="/" component={Empower18} />
-    <Route path="/start" component={Empower18} />
+    <Route path="/start"><Redirect to="/register?next=%2Fonboarding" /></Route>
     <Route path="/signin" component={Empower18} />
     <Route path="/app/explore" component={Empower18} />
     <Route path="/app/opening/:id" component={Empower18} />
+    <Route path="/app/guides" component={Empower18} />
     <Route path="/app/:rest*"><StudentGate><Empower18 /></StudentGate></Route>
 
     {/* Production backend-backed routes retained for real functionality and permissions. */}
-    <Route path="/login" component={Login} />
+    <Route path="/login"><Redirect to="/signin" /></Route>
     <Route path="/register" component={Register} />
     <Route path="/forgot-password" component={ForgotPassword} />
     <Route path="/reset-password" component={ResetPassword} />
