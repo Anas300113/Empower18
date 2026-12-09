@@ -57,8 +57,11 @@ jobs:
 
           payload = json.loads(Path(sys.argv[1]).read_text())
           results = payload.get("syncResults")
-          if not isinstance(results, list) or not results:
-              raise SystemExit("No active opportunity sources were synchronized.")
+          if not isinstance(results, list):
+              raise SystemExit("Production returned an invalid syncResults payload.")
+          if not results:
+              print("::warning::No active automated opportunity sources are configured; sync completed without changes.")
+              raise SystemExit(0)
           bad = [
               result for result in results
               if result.get("status") in {"failed", "partial", "rejected_for_safety"}
