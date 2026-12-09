@@ -1,0 +1,133 @@
+# Empower18 engineering plan
+
+**Repository:** `Anas300113/Empower18`
+**Planning branch:** `docs/engineering-plan`
+**Base commit:** `f00ff897c60a44fbce64074c49347dd512e8cc43`
+**Plan date:** 9 December 2026
+**Product boundary:** Warwickshire opportunity discovery and post-18 preparation for 16–18 year olds.
+
+## Planning decision
+
+Work will proceed in small branches and pull requests. No product code will be changed until this plan is approved. `main` is protected by process rather than assumed to be safe: every implementation branch must pass `pnpm check`, `pnpm test`, `pnpm build`, and the relevant browser/accessibility checks before merge.
+
+The product will use the `/app/*` experience as its only student-facing application. Existing backend capabilities will be reused where they are real. Where a capability has no governed data source or persistence contract, the UI will show a truthful empty state and a next action rather than sample content. Safeguarding-sensitive features remain disabled until the required organisational approval exists.
+
+## What was read and verified
+
+The review covered the repository tree, client routes and pages, shared types, Express/tRPC entry points, all registered routers, database access modules, Drizzle schema and migrations, tests, GitHub Actions workflows, package and environment configuration, deployment files, README and current architecture/audit/safeguarding documents. The repository currently contains 198 tracked or generated files in the application, test, migration and documentation areas when generated build output is included.
+
+The previous remediation is present in `f00ff89`: the main student home reads profile/opportunity/saved data, `/app/cv` uses the structured builder, rejected and withdrawn tracker stages are separate, request limits and security headers exist, resource links require HTTPS, logout clears `e18-*` keys, and the old `/start` path redirects into registration. The latest CI and Opportunity Sync workflow runs passed after that commit.
+
+The following items are verified from source. Production sign-up, sign-in, password reset, Supabase configuration, Vercel routing, production database contents, RLS against a disposable database and live source permissions cannot be verified from this checkout without the relevant external configuration.
+
+## Findings and fix plan
+
+### P0: security and broken behaviour
+
+| Finding | Evidence | Fix plan and acceptance test |
+|---|---|---|
+| Supabase direct browser calls are absent from the production CSP allowlist. | `server/_core/index.ts` sets `connectSrc` to `self` plus development websockets. `client/src/_core/auth.ts` uses the browser Supabase client. | Derive the configured Supabase origin from the server environment, add its HTTPS and `wss://` origins to `connect-src`, and keep a safe local-development fallback. Add a CSP/header test that asserts both origins. Run an authenticated browser smoke test against a configured deployment for sign-up, sign-in and password reset; record external configuration if unavailable. |
+| The in-memory API rate limiter is not proxy-aware and retains expired keys forever. | `server/_core/index.ts` uses `req.ip` without `app.set("trust proxy", 1)` and stores entries in `requestWindows` without cleanup. | Set the correct trusted-proxy policy for the Vercel deployment. Replace the unbounded map with a bounded implementation that periodically deletes expired entries, or use a maintained limiter with shared storage when deployment topology requires it. Test forwarded IP handling, reset after the window, 429 behaviour and bounded map cleanup. |
+| Rate limiting is process-local and therefore not reliable across multiple instances. | `server/_core/index.ts` keeps state in one process. | Document the single-instance assumption if it is guaranteed, otherwise move the limiter to shared storage and test two logical instances. Keep stricter limits for auth-adjacent and write procedures. |
+| Workopia data is committed from a third-party source into the public repository. | `.github/workflows/sync-workopia-listings.yml` downloads `workopia/UK-Graduate-Jobs`, has `contents: write`, and commits `data/sources/workopia/listings.json`. Migration `0022_block_unauthorised_workopia_republishing.sql` blocks unauthorised republishing. | Remove the git-writing workflow. Prefer a server-side ingestion job that validates and stores source records under the existing source-permission model. If permission is not confirmed, disable and remove Workopia from active sources. Add a regression check that no workflow has write permission for third-party listing snapshots. |
+| The current Opportunity Sync workflow treats an empty active-source result as success, which hides a zero-catalogue operational failure. | `.github/workflows/opportunity-sync.yml` now exits successfully on `syncResults: []` to stop repeated red runs. The production endpoint returned that payload. | Keep the workflow green only while explicitly emitting a warning, but add an operational health check or separate alert for zero active sources/listings. The product must show a clear empty catalogue state. Add a test distinguishing a valid no-source configuration from an invalid payload and a monitoring requirement for zero published opportunities. |
+| The sign-in redirect loses the requested destination. | `client/src/App.tsx` redirects protected routes to `/login`; `/login` redirects to `/signin`; `SignInMock` always navigates to `/app`. | Preserve `next` across both redirects, accept only same-origin absolute paths beginning with `/`, reject protocol-relative and external URLs, and navigate to the validated destination after auth. Add tests for `/app/tracker`, encoded paths, external URLs and missing `next`. |
+| The urgent badge is based on rendered text instead of the actual deadline. | `client/src/pages/Empower18.tsx` checks `opening.closing.startsWith("Closes in 2 days")`, while `closing` is currently a formatted date. | Add a typed deadline helper that returns days remaining from the source date, handles timezone and expired/null dates, and drives both countdown text and urgent styling. Test today, one day, two days, expired and missing deadlines. |
+| Reachable code still contains stale sample content and unreachable demo flows. | `client/src/pages/Empower18.tsx` still contains `openings`, old onboarding, `CVScreen`, `ErrorOfflineState`, `ToastHost`, and sample wording. The current route redirect makes parts unreachable, but they remain compiled source and can be reintroduced accidentally. | Remove the dead flows and sample dataset after the replacement screens have focused tests. Ensure every reachable student screen uses server data or a designed empty/loading/error state. Add a route-level scan/test that rejects known fake student names and sample labels in rendered student screens. |
+| Browser journey coverage is missing. | No Playwright suite exists for sign-up, onboarding, matching, save, tracker stage changes, CV save/reload/export or admin publishing. | Add Playwright tests with deterministic test fixtures and a disposable environment. Cover logged-out Explore and Guides, auth redirect preservation, onboarding persistence, save-to-tracker, Rejected, CV persistence/export, and admin draft/publish/pause. Do not claim external Supabase or Vercel flows pass without configured credentials. |
+| Accessibility regression coverage is missing. | No axe integration or CI accessibility step exists. | Add Playwright + axe checks for public landing, Explore, Guides, sign-in, onboarding, home, tracker and CV. Add keyboard/focus checks and test at a 360px viewport. |
+| Encoding corruption must be ruled out across the repository. | The brief names `â€”`, `â€™`, `Â·`; source search shows many Unicode punctuation characters but no automated encoding check exists. | Add a UTF-8 validation script and a scan for common mojibake sequences in user-facing source/docs. Normalize affected files to UTF-8 and add the check to CI. |
+
+### P1: one product, not two
+
+| Finding | Evidence | Fix plan and acceptance test |
+|---|---|---|
+| Two application interfaces and duplicate route families remain. | `client/src/App.tsx` routes `/app/*` to `Empower18`, while `/dashboard`, `/opportunities`, `/careers`, `/applications`, `/tools`, `/notifications`, `/settings` and `/support` use `Platform.tsx` or separate pages. | Move useful real capabilities into `/app/*`, redirect old student routes to canonical `/app/*` paths, and remove old student page imports after migration. Keep `/admin` as a protected canonical admin route and render it through the selected shell. Add a route matrix test proving every legacy route redirects or works. |
+| `Empower18.tsx` is a large mixed route/data file. | `client/src/pages/Empower18.tsx` contains landing, auth, onboarding, workspace shell, Explore, detail, tracker, CV, guides, mentoring, alerts, profile and admin placeholder screens. | Split into typed modules under `client/src/features/` with shared API/view-model types. Remove `any` from the migrated screens and add focused component tests. Keep the route contract in `App.tsx` small and explicit. |
+| The old onboarding, hard-coded openings and obsolete CV/error screens remain in source. | `client/src/pages/Empower18.tsx` contains `openings`, the seven-step `Onboarding`, `CVScreen` and `ErrorOfflineState`. | Delete these after route tests prove the canonical flows use `client/src/pages/Onboarding.tsx`, `CvBuilder.tsx` and live tRPC data. Replace all sample empty states with real empty states. |
+| A second custom toast host remains alongside Sonner. | `Empower18.tsx` defines `ToastHost`, `toastMessage` and mounts `ToastHost`; Sonner is also mounted in `App.tsx`. | Remove the custom event/toast system and use Sonner for mutation success/error notifications. Test that save, unsave, stage update and profile save surface feedback. |
+| Authentication creates one Supabase listener per `useAuth()` call. | `client/src/_core/hooks/useAuth.ts` subscribes in every hook instance; `App.tsx`, `Platform.tsx`, `Onboarding.tsx`, `CvBuilder.tsx` and other screens call the hook. | Create one `AuthProvider` that owns session restoration and the single `onAuthStateChange` subscription. Expose a typed context hook and migrate consumers. Test listener setup/cleanup and logout cache invalidation. |
+| Starter-template files remain. | `client/src/components/AIChatBox.tsx`, `ManusDialog.tsx`, `Map.tsx`, `client/src/pages/ComponentShowcase.tsx`, `server/_core/imageGeneration.ts`, `voiceTranscription.ts`, `storageProxy.ts`, `dataApi.ts`, `map.ts`, `.manus-starter-init.json` and `template.json` are present. | Prove each file is unreferenced with import analysis, delete only unused files, and update the docs. Preserve any server utility that is actually used by a live route. Add a no-orphan-import check. |
+| The dependency graph contains likely unused packages and deprecated stub types. | `package.json` contains `@aws-sdk/*`, `recharts`, `embla-carousel-react`, `input-otp`, `cmdk`, `react-day-picker`, `streamdown`, `@types/google.maps`, `h3`, `add`, and `@types/helmet`; usage must be checked before removal. | Run import/dependency analysis, remove only unused packages, remove the deprecated `@types/helmet` stub because Helmet ships types, regenerate the lockfile, and run checks/build/tests. |
+| Client types still use broad `any` casts. | `Platform.tsx`, `Empower18.tsx`, `server/db/opportunities.ts`, `server/routers/admin.ts`, UI composition helpers and tRPC session code contain `any`. | Replace reachable product-layer `any` with shared API/schema types first. Leave unavoidable third-party boundary casts documented and tested. Enforce a scoped no-`any` lint rule for `client/src/features` and new code. |
+| Old student pages contain static or unsupported features. | `Platform.tsx` includes local careers/support/notification data and “not available yet” sections. | Move only backed capabilities into the canonical app. For unsupported UCAS, cover-letter, AI, mentoring chat and email features, show truthful empty states or feature-flagged disabled states with safeguarding status. |
+
+### P1: repository hygiene and deployment
+
+| Finding | Evidence | Fix plan and acceptance test |
+|---|---|---|
+| Temporary scripts, reports and Python cache are tracked. | Root contains `tmp-*.cjs`, `tmp-*.sh`, `tmp-*.txt`, `split1.js`, `test-baseline.txt`, and `research/dspy/__pycache__`. | Delete generated temporary files and cache; add `__pycache__/` and appropriate build/temp paths to `.gitignore`. Verify no tracked generated files remain. |
+| Historical reports are scattered in the root. | Root contains `final-production-readiness-report.md`, `p0-implementation-report.md`, `production-readiness-audit.md`, `reference-repository-assessment.md`, and `plan.md`. | Move historical reports to `docs/archive/`, preserve links, and keep current operational docs at stable paths. |
+| Audit and migration documentation is stale. | `docs/EMPOWER18-BASELINE-AUDIT.md` predates the latest interface changes; `drizzle/migrations/README.md` must be checked against migrations `0000`–`0023`. | Rewrite the current audit from verified source, update migration inventory and known snapshot caveats, and record the current test/build evidence. |
+| Licensing/repository privacy is unclear. | `package.json` has `license: MIT` but no `LICENSE` file and no `private` field. | Either add the intended MIT license file after confirming ownership, or set `private: true` if this is not intended for redistribution. Add a CI check for the chosen policy. |
+| Deployment configuration is inconsistent or underdocumented. | `vercel.json` is empty; `Dockerfile` and `app.config.ts` require review; the app has Express/tRPC and Vercel route adapters. | Choose and document the supported deployment target in `docs/DEPLOYMENT.md`. Make `vercel.json`, route handlers, production build and start scripts agree. Add a deployment smoke test for `/`, `/api/health`, `/api/trpc` and maintenance endpoints. |
+| README lacks current CI status and quick-start guidance. | `README.md` has commands but no CI badge or five-minute local setup. | Add the GitHub Actions badge, required env setup, disposable database instructions, expected test caveats and a five-minute run-local section. |
+| Workflows lack complete quality gates. | `.github/workflows/ci.yml` runs typecheck, tests and build but no ESLint, axe, Playwright or encoding checks. | Add staged quality jobs with explicit external-dependency handling. Keep the base CI deterministic and make database/RLS jobs fail clearly when setup is broken. |
+
+### P2: trustworthy data and product quality
+
+| Finding | Evidence | Fix plan and acceptance test |
+|---|---|---|
+| The catalogue can be empty and the current home proof row is not live. | `Empower18.tsx` home was changed to live data, but the public landing still says `5`, `Clear`, `Free` and describes example pathways. | Add a public read model for live count and closing-soonest five. Remove example labels and static proof claims. Show last-checked timestamps and a designed empty state when the catalogue is empty. |
+| Explore is limited to page 1 and 50 listings. | `Empower18.tsx` requests `page: 1, pageSize: 50`; `Platform.tsx` also uses fixed page sizes. | Add typed pagination/infinite loading, URL-synced filters and back-button behavior. Test page boundaries, filter sharing and empty/loading/error states. |
+| Dates are displayed as dates rather than countdowns. | `formatOpportunityDate` renders a locale date, and tracker cards use the same helper. | Add a shared countdown formatter with absolute-date fallback and source-last-checked display. Test timezone and expiration behavior. |
+| Public SEO is incomplete. | `client/index.html` has title/description/Open Graph metadata after the first remediation, but there is no verified sitemap, robots file, pre-rendering or JobPosting structured data. | Add public route metadata, sitemap, robots and structured data only for verified opportunities. Add static route smoke tests and inspect generated HTML. |
+| Career, support and notification content is not consistently source-backed. | Baseline audit and `Platform.tsx` identify local/static data. | Add curated-resource/career data contracts and admin review fields, or display empty states. Do not label static records live. |
+| Display preferences only use browser storage. | `ProfileScreen` stores calm/larger text with `useStored`; profile schema has no preference fields. | Add a typed preference column/table and profile procedures, then test cross-device persistence and logout cleanup. |
+| Tracker lacks dates, notes, calendar feed and stats. | Applications schema has stages/events/tasks, but the student workspace only changes stage. | Add stage dates/notes UI using existing records, then an authenticated `.ics` feed and season stats. Cover ownership and date correctness with server tests. |
+| CV feedback is absent. | `CvBuilder.tsx` builds and previews structured CVs but has no rule-based feedback. | Add a non-AI, opt-in rule engine with line-level notes and deterministic tests. Keep AI assistance disabled pending safeguarding/DPIA approval. |
+| Practice, interview prep, UCAS and cover letters are absent or placeholders. | Canonical workspace screens explicitly state persistence is unavailable. | Build only after data contracts and safeguarding review. Start with three deterministic practice drills and server-side scoring; feature-flag any public leagues, messaging, email or AI. |
+| Data export and account deletion are not end-to-end. | Settings and schema do not expose verified export/deletion procedures. | Add authenticated procedures, confirmation UX, audit logging and tests across all student-owned tables before pilot use. |
+| Operational monitoring is incomplete. | Structured auth logging and `/api/health` exist, but no error tracking, uptime alert or zero-catalogue alert is configured. | Add privacy-scrubbed error tracking and uptime/empty-catalogue monitoring after deployment ownership is confirmed. |
+
+## Safeguarding and governance gates
+
+The following must not be enabled by code alone: AI-generated feedback, direct mentor chat, email or push notifications to minors, public leaderboards with identifiable names, unsupervised adult contact, or collection of unnecessary sensitive information. Each requires a named owner, safeguarding review, DPIA/Children’s Code assessment, retention decision, abuse-reporting route and explicit feature-flag approval. The engineering plan will record these as awaiting approval rather than presenting them as available features.
+
+The age policy is currently represented by the server onboarding validator allowing `16–17`, `18+` and `Prefer not to say`. This policy must be confirmed by the safeguarding lead before pilot operation, and the privacy notice/consent language must be reviewed for teen readability and UK GDPR requirements.
+
+## Phase gates
+
+### Phase 0: plan approval
+
+Deliver this document on `docs/engineering-plan`. Review scope, deployment ownership, source permissions, age policy and test-environment availability. No product implementation begins before approval.
+
+### Phase 1: Stabilise P0
+
+Create one branch and PR for security/broken behavior. Fix CSP, proxy-aware bounded rate limiting, safe redirects, deadline countdown/urgent state, Workopia workflow/source handling, encoding validation and the first Playwright/axe journeys. Add tests before or alongside every fix. Required commands: `pnpm check`, `pnpm test`, `pnpm build`, Playwright, axe and `git diff --check`.
+
+External verification required before calling this phase passed: configured Supabase sign-up/sign-in/reset, Vercel deployment response, disposable Postgres/RLS suite, and source-permission review for Workopia.
+
+### Phase 2: One product and repository cleanup
+
+Migrate backed student capabilities into `/app/*`, redirect legacy routes, split the monolith, consolidate auth state, remove dead code/dependencies, clean generated files, update docs and make deployment configuration explicit. Add route and interactive-control tests. Run the three mandatory pnpm commands after each logical PR.
+
+### Phase 3: Trustworthy live catalogue
+
+Activate only approved sources. Add the public live count, closing-soonest list, source metadata, countdowns, pagination, URL filters, skeletons, expiration handling and public SEO. Confirm actual catalogue records and source terms before presenting live counts.
+
+### Phase 4: Onboarding and accessible UX
+
+Keep onboarding to four steps or fewer, persist answers once, land on live matches, add real next-step progress, server-backed display preferences, consistent empty/error/loading states, keyboard/screen-reader coverage and mobile screenshots at 360px.
+
+### Phase 5: Approved reasons to return
+
+Implement deadline notifications, tracker dates/notes/calendar/stats, deterministic CV feedback, UCAS/cover-letter persistence, three practice drills, interview preparation and action-based streaks. Put email, AI, direct mentoring and public leagues behind disabled flags pending approval.
+
+### Phase 6: Production readiness
+
+Add privacy-scrubbed error monitoring, uptime and zero-catalogue alerts, tested export/deletion, consent-based analytics, branch protection, required checks, preview deploys, teen-readable privacy content and the DPIA checklist. Confirm all external blockers with named owners.
+
+## Definition of done for each implementation PR
+
+- The change is on a non-`main` branch and has one focused conventional commit/PR.
+- A regression test fails on the old behavior and passes on the new behavior, or the PR records why a direct regression test is not technically possible.
+- No reachable student screen uses fake or sample data.
+- `pnpm check`, `pnpm test` and `pnpm build` pass with zero errors.
+- Relevant Playwright, axe, database/RLS, encoding and deployment checks pass.
+- Changed screens have desktop and 360px screenshots where visual behavior changed.
+- Docs state what was verified, what depends on external configuration and what remains awaiting approval.
+
+## Current status
+
+Phase 0 was approved and Phase 1 has reached its review checkpoint on the same `docs/engineering-plan` branch. Phase 1 changes are not yet committed or pushed. The implementation summary and command evidence are recorded in the task conversation; Phase 2 must not start until this checkpoint is reviewed.

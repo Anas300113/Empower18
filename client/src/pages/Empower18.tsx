@@ -32,6 +32,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+import { formatDeadlineCountdown, isDeadlineUrgent } from "@shared/deadlines";
+import { authRedirectPath } from "@shared/redirects";
 const CvBuilderWorkspace = lazy(() => import("@/pages/CvBuilder"));
 
 type Category = "Apprenticeship" | "University" | "Internship" | "Job" | "Graduate";
@@ -44,6 +46,7 @@ type Opening = {
   location: string;
   detail: string;
   closing: string;
+  deadlineAt?: string | Date | null;
   level: string;
   pay: string;
   description: string;
@@ -83,7 +86,8 @@ function toOpening(item: OpportunityApiItem): Opening {
     id: item.id, category, title: item.title, employer: item.organisationName || "Organisation not supplied",
     location: item.district || item.location || "Location not supplied",
     detail: [item.route || item.type.replaceAll("_", " "), item.deliveryMethod].filter(Boolean).join(" · "),
-    closing: formatOpportunityDate(item.applicationDeadlineAt), level: item.qualificationRequirements || item.route || item.type.replaceAll("_", " "),
+    closing: formatDeadlineCountdown(item.applicationDeadlineAt), deadlineAt: item.applicationDeadlineAt,
+    level: item.qualificationRequirements || item.route || item.type.replaceAll("_", " "),
     pay: item.compensationText || "Pay details not supplied", description: item.description || item.summary || "No description supplied.",
     requirements: [item.educationRequirements, ...(item.requiredSkills || [])].filter(Boolean) as string[], externalApplicationUrl: item.externalApplicationUrl,
   };
@@ -342,6 +346,7 @@ function Onboarding() {
 
 function SignInMock() {
   const [, navigate] = useLocation();
+  const destination = authRedirectPath(window.location.search);
   const [feedback, setFeedback] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -356,7 +361,7 @@ function SignInMock() {
       setFeedback(result.error.message);
       return;
     }
-    navigate("/app");
+    navigate(destination);
   };
   return <main className="auth-page"><header className="auth-top"><a className="brand-lockup" href="/" aria-label="Empower18 home"><BearMark /><span>Empower18</span></a><button className="text-button" onClick={() => navigate("/")}><ArrowLeft size={15} /> Back to home</button></header><section className="auth-card"><h1>Sign in</h1><p className="auth-intro">Sign in to access your saved opportunities, tracker and CV.</p><div className="mock-preview-note"><ShieldCheck size={18} /><span><strong>Secure sign-in.</strong> Use your Empower18 account credentials.</span></div><form className="mock-auth-form" onSubmit={handleSubmit}><label className="field-label" htmlFor="signin-email">Email address</label><input id="signin-email" className="text-input" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /><label className="field-label" htmlFor="signin-password">Password</label><input id="signin-password" className="text-input" type="password" autoComplete="current-password" placeholder="Your password" value={password} onChange={(event) => setPassword(event.target.value)} required /><Button className="full-width" type="submit" disabled={loading}>{loading ? "Signing in…" : "Sign in"} <ArrowRight size={17} /></Button></form>{feedback && <p className="mock-feedback" role="status">{feedback}</p>}<p className="mock-signin-prompt">New to Empower18? <button className="inline-link" onClick={() => navigate("/start")}>Get started</button></p></section><p className="onboard-footnote">Your account is protected by Empower18 authentication.</p></main>;
 }
@@ -376,7 +381,7 @@ function RightPanel({ savedCount, navigate, displayName }: { savedCount: number;
 
 function OpeningCard({ opening, onOpen, saved, onSave }: { opening: Opening; onOpen: () => void; saved: boolean; onSave: () => void }) {
   const color = opening.category === "Internship" ? "peach" : opening.category === "University" ? "lilac" : opening.category === "Job" ? "mint" : opening.category === "Graduate" ? "lilac" : "pink";
-  const urgent = opening.closing.startsWith("Closes in 2 days");
+  const urgent = isDeadlineUrgent(opening.deadlineAt);
   return <article className={`opening-card pastel-${color}`}><div className="opening-card-top"><span className="category-label">{opening.category}</span><span className={`status-tag ${urgent ? "urgent" : ""}`}>{opening.closing}</span></div><button className="opening-title-button" onClick={onOpen}><h3>{opening.title}</h3></button><p className="opening-employer">{opening.employer} · {opening.location}</p><div className="opening-card-bottom"><span>{opening.detail}</span><button className={`save-button ${saved ? "saved" : ""}`} aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${opening.title}`} onClick={onSave}><Bookmark size={19} fill={saved ? "currentColor" : "none"} /></button></div></article>;
 }
 

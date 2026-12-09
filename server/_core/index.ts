@@ -10,11 +10,20 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { registerMaintenanceRoutes } from "./maintenance";
 import { serveStatic, setupVite } from "./vite";
+import { ENV } from "./env";
+import {
+  createRequestRateLimiter,
+  requestClientKey,
+  supabaseConnectSources,
+} from "./security";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
+  // Vercel terminates TLS and forwards the client address in X-Forwarded-For.
+  // Trust only the first proxy hop used by the supported deployment target.
+  app.set("trust proxy", 1);
   app.use((req, res, next) => {
     const requestId = typeof req.headers["x-request-id"] === "string" ? req.headers["x-request-id"] : randomUUID();
     res.setHeader("X-Request-ID", requestId);
@@ -27,7 +36,11 @@ async function startServer() {
         scriptSrc: ["'self'", "'unsafe-inline'", ...(process.env.NODE_ENV === "development" ? ["'unsafe-eval'"] : [])],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "https:"],
-        connectSrc: ["'self'", ...(process.env.NODE_ENV === "development" ? ["ws:", "wss:"] : [])],
+        connectSrc: [
+          "'self'",
+          ...supabaseConnectSources(ENV.supabaseUrl),
+          ...(process.env.NODE_ENV === "development" ? ["ws:", "wss:"] : []),
+        ],
         frameAncestors: ["'none'"],
       },
     },
@@ -35,13 +48,15 @@ async function startServer() {
   app.use(compression());
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
-  const requestWindows = new Map<string, { startedAt: number; count: number }>();
+  const rateLimiter = createRequestRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 120,
+  });
   app.use("/api/trpc", (req, res, next) => {
-    const now = Date.now();
-    const key = req.ip || req.socket.remoteAddress || "unknown";
-    const current = requestWindows.get(key);
-    if (!current || now - current.startedAt >= 60_000) requestWindows.set(key, { startedAt: now, count: 1 });
-    else if (++current.count > 120) return res.status(429).json({ error: "Too many requests. Please try again shortly." });
+    const result = rateLimiter.check(requestClientKey(req));
+    res.setHeader("X-RateLimit-Remaining", String(result.remaining));
+    if (!result.allowed)
+      return res.status(429).json({ error: "Too many requests. Please try again shortly." });
     next();
   });
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));

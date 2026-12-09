@@ -49,9 +49,14 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
       - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm check:encoding
       - run: pnpm test
         env:
           DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
           TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
       - run: pnpm build
+      - name: Install Chromium for browser journeys
+        run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
       - run: git diff --check

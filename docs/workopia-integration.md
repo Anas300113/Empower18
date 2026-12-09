@@ -26,6 +26,6 @@ Create one active `opportunity_sources` row with:
 - `permitted_use`: `Public Workopia listings snapshot; preserve source attribution and verify listings before publication.`
 - `terms_of_service_url`: `https://workopia.io/terms`
 
-The existing `Opportunity sync` workflow then imports active sources on its schedule. The separate `Sync Workopia listings` workflow fetches and validates a versioned local mirror at `data/sources/workopia/listings.json` once per day, which makes source changes auditable in Git history.
+The existing `Opportunity sync` workflow imports active sources on its schedule. Workopia must be ingested by that server-side connector into the reviewed opportunity tables. Empower18 does not commit or republish a Workopia snapshot in its public repository, and no workflow has permission to write third-party listing data.
 
-The daily workflow requires only the repository's standard `GITHUB_TOKEN` contents-write permission. No Workopia API key is needed.
+Before activation, the deployment owner must attach written permission evidence to the source record. If permission is not confirmed, keep the source inactive or manual-only. No Workopia API key is needed for the connector.

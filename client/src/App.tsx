@@ -13,6 +13,7 @@ import { Redirect } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useAuth } from "./_core/hooks/useAuth";
+import { safeInternalPath } from "@shared/redirects";
 import Empower18 from "./pages/Empower18";
 
 const Admin = lazy(() => import("@/pages/Platform").then(module => ({ default: module.Admin })));
@@ -31,10 +32,15 @@ function PageFallback() {
   return <main className="container-wide platform-main">Loading page…</main>;
 }
 
+function loginPath() {
+  const requested = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  return `/login?next=${encodeURIComponent(safeInternalPath(requested, "/app"))}`;
+}
+
 function StudentGate({ children }: { children: React.ReactNode }) {
   const { loading, isAuthenticated, profileLoading, profileError } = useAuth();
   if (loading || profileLoading) return <main className="container-wide platform-main">Loading your account…</main>;
-  if (!isAuthenticated) return <Redirect to="/login" />;
+  if (!isAuthenticated) return <Redirect to={loginPath()} />;
   if (profileError) return <main className="container-wide platform-main"><h1>We could not load your profile</h1><p>Please refresh and try again. If this continues, contact the programme team.</p></main>;
   return <>{children}</>;
 }
@@ -42,7 +48,7 @@ function StudentGate({ children }: { children: React.ReactNode }) {
 function AdminGate({ children }: { children: React.ReactNode }) {
   const { loading, isAuthenticated, profileLoading, roles } = useAuth();
   if (loading || profileLoading) return <main className="container-wide platform-main">Checking access…</main>;
-  if (!isAuthenticated) return <Redirect to="/login" />;
+  if (!isAuthenticated) return <Redirect to={loginPath()} />;
   if (!roles.includes("admin")) return <Redirect to="/dashboard" />;
   return <>{children}</>;
 }
@@ -59,7 +65,7 @@ function Router() {
     <Route path="/app/:rest*"><StudentGate><Empower18 /></StudentGate></Route>
 
     {/* Production backend-backed routes retained for real functionality and permissions. */}
-    <Route path="/login"><Redirect to="/signin" /></Route>
+    <Route path="/login"><Redirect to={`/signin?next=${encodeURIComponent(safeInternalPath(new URLSearchParams(window.location.search).get("next"), "/app"))}`} /></Route>
     <Route path="/register" component={Register} />
     <Route path="/forgot-password" component={ForgotPassword} />
     <Route path="/reset-password" component={ResetPassword} />
