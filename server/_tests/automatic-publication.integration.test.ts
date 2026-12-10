@@ -26,7 +26,8 @@ describeWithDatabase("automatic publication ingestion", () => {
     const disposable = await createDisposableDatabase();
     const previousDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = disposable.databaseUrl;
-    const sourceId = randomUUID();
+      const sourceId = randomUUID();
+      const userId = randomUUID();
 
     try {
       await disposable.sql.unsafe(`
@@ -119,15 +120,18 @@ describeWithDatabase("automatic publication ingestion", () => {
       );
 
       const { getDb, closeDb } = await import("../db");
-      const { opportunitySources, opportunities } = await import(
+      const { opportunitySources, opportunities, savedOpportunities } = await import(
         "../../drizzle/schema"
       );
       const { syncOpportunitySource } = await import(
         "../_core/connectors/ingestion"
       );
-      const { listPublishedOpportunities } = await import(
-        "../db/opportunities"
-      );
+      const {
+        getPublicCatalogueSummary,
+        getPublishedOpportunity,
+        listPublishedOpportunities,
+        listSavedOpportunities,
+      } = await import("../db/opportunities");
       const db = await getDb();
       if (!db) throw new Error("Database is not available");
       const [source] = await db
@@ -167,6 +171,55 @@ describeWithDatabase("automatic publication ingestion", () => {
       expect(
         publicCatalogue.items.map(item => item.sourceRecordId)
       ).not.toContain("unsafe-1");
+      const beyondLastPage = await listPublishedOpportunities({
+        page: 2,
+        pageSize: 1,
+      });
+      expect(beyondLastPage.items).toHaveLength(0);
+      expect(beyondLastPage.total).toBe(1);
+
+      await db.insert(opportunities).values({
+        title: "Expired apprenticeship",
+        description: "This expired record must never enter public results.",
+        type: "apprenticeship",
+        status: "published",
+        isPublished: true,
+        sourceId,
+        sourceRecordId: "expired-1",
+        canonicalUrl: "https://jobs.acme.example/jobs/expired-1",
+        applicationDeadlineAt: new Date(Date.now() - 60_000),
+        minAge: 16,
+        maxAge: 18,
+        verifiedAt: new Date(),
+        verificationEvidence: "Verified before the application deadline.",
+        autoPublishedAt: new Date(),
+        nextReviewAt: new Date(Date.now() + 86_400_000),
+      });
+
+      const summary = await getPublicCatalogueSummary();
+      expect(summary.total).toBe(1);
+      expect(summary.soonest).toEqual([
+        expect.objectContaining({
+          id: eligible?.id,
+          title: "Engineering apprenticeship",
+          sourceName: "Integration employer feed",
+          sourceLastChecked: expect.any(Date),
+          verifiedAt: expect.any(Date),
+          canonicalUrl: "https://jobs.acme.example/jobs/eligible-1",
+        }),
+      ]);
+      await disposable.sql`
+        INSERT INTO auth.users (id, email, raw_user_meta_data)
+        VALUES (${userId}, ${`student-${userId}@example.test`}, '{}'::jsonb)
+      `;
+      await db.insert(savedOpportunities).values({
+        userId,
+        opportunityId: eligible!.id,
+      });
+      const expiredResults = await listPublishedOpportunities({
+        search: "Expired apprenticeship",
+      });
+      expect(expiredResults.total).toBe(0);
 
       await disposable.sql`
         UPDATE public.opportunities
@@ -184,6 +237,20 @@ describeWithDatabase("automatic publication ingestion", () => {
         new Date(String(renewed.next_review_at)).getTime()
       ).toBeGreaterThan(Date.now());
       expect(renewed.auto_published_at).not.toBeNull();
+
+      await disposable.sql`
+        UPDATE public.opportunity_sources
+        SET reliability_status = 'degraded'
+        WHERE id = ${sourceId}
+      `;
+      const degradedListing = await listPublishedOpportunities({
+        search: "Engineering apprenticeship",
+      });
+      expect(degradedListing.total).toBe(0);
+      expect(await getPublishedOpportunity(eligible!.id)).toBeNull();
+      expect((await getPublicCatalogueSummary()).total).toBe(0);
+      const savedListing = await listSavedOpportunities(userId);
+      expect(savedListing[0]?.availability).toBe("source_unavailable");
       await closeDb();
     } finally {
       process.env.DATABASE_URL = previousDatabaseUrl;

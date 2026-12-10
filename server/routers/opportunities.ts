@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { publicProcedure, router, studentProcedure } from "../_core/trpc";
 import {
+  getPublicCatalogueSummary,
   getPublishedOpportunity,
   getRelatedPublishedOpportunities,
   isOpportunitySaved,
@@ -31,6 +32,7 @@ const listInput = z.object({
 });
 
 export const opportunitiesRouter = router({
+  summary: publicProcedure.query(() => getPublicCatalogueSummary()),
   list: publicProcedure.input(listInput.optional()).query(({ input }) => listPublishedOpportunities(input ?? {})),
   getById: publicProcedure.input(z.object({ id: z.string().uuid() })).query(({ input }) => getPublishedOpportunity(input.id)),
   filters: publicProcedure.query(() => ({ districts: [...WARWICKSHIRE_DISTRICTS], routes: [...OPPORTUNITY_ROUTES], categories: [...OPPORTUNITY_CATEGORIES], types: opportunityType.options })),

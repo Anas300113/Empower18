@@ -120,7 +120,7 @@ Add privacy-scrubbed error monitoring, uptime and zero-catalogue alerts, tested 
 
 ## Definition of done for each implementation PR
 
-- The change is on a non-`main` branch and has one focused conventional commit/PR.
+- For this repository, the user has explicitly authorized focused direct commits to `main`; never force-push and integrate remote changes first.
 - A regression test fails on the old behavior and passes on the new behavior, or the PR records why a direct regression test is not technically possible.
 - No reachable student screen uses fake or sample data.
 - `pnpm check`, `pnpm test` and `pnpm build` pass with zero errors.
@@ -144,4 +144,15 @@ Phase 2 validation evidence:
 - `pnpm test:e2e` — 5 passed, including axe coverage and legacy-route redirect coverage.
 - `git diff --check` — passed.
 
-The external Supabase, production deployment, database/RLS, source-permission and GitHub Actions checks remain environment-dependent and are not claimed as locally verified. Phase 3 must not start until this Phase 2 checkpoint is reviewed.
+The external Supabase, production deployment, database/RLS, source-permission and GitHub Actions checks remain environment-dependent and are not claimed as locally verified. The Phase 2 checkpoint was reviewed from the supplied handoff and Phase 3 began on 10 December 2026.
+
+### Phase 3 checkpoint: trustworthy live catalogue
+
+- Added a public catalogue summary that counts only publishable, unexpired listings from active, healthy sources and returns up to five closing-soon records with only the fields needed by the landing page. The landing page now uses that live count, shows a truthful empty state and displays source, verification, freshness and official application details without static proof claims.
+- The Explore screen now uses bounded 20-item server pagination. Search, route, category, type, district, sort and page are represented in the URL. Filter changes reset the page; invalid managed values are normalized after filter options load; out-of-range pages are replaced with the last valid page. Search updates use replace navigation, while filter and sort changes remain navigable through browser history.
+- Explore rows and home cards show source, last-checked and verification timestamps. Details conditionally show verified status, source metadata, a safe original listing link, and a clear statement that Empower18 does not submit applications. Loading skeletons, error/retry and no-results states remain truthful.
+- Database integration assertions now cover unsafe ingestion, expiry exclusion, source metadata, renewal, beyond-last-page totals, exclusion after source health degrades, and a saved listing marked unavailable when its source degrades. Parser tests cover malformed and repeated parameters, value bounds, preservation of unrelated campaign parameters, and page-reset behavior. Browser tests cover URL updates, search/sort state through back/forward navigation, the public catalogue empty/live state and 360px overflow.
+- Source review: no production source was activated. GOV.UK remains deactivated pending contract and credential re-approval. Workopia remains disabled while permission is unconfirmed. Production source terms, source permissions, catalogue records and production database behavior were not verifiable from this sandbox.
+- Validation: `pnpm check` passed; `pnpm test` passed (81 passed, 16 skipped); `pnpm build` passed; `pnpm lint` passed with two existing React hook warnings; `pnpm check:encoding` passed; `pnpm test:e2e` passed (7 tests); `git diff --check` passed. The disposable database publication test and database/RLS suites were skipped because `TEST_DATABASE_URL` is unset.
+- Build output retains existing dependency annotation and large-chunk warnings. No deployment, migration, source activation or production verification was performed. Safeguarding-gated AI, messaging, email and public leagues remain disabled.
+- This Phase 3 checkpoint does not claim external source permissions or production catalogue verification. Stop here and request approval before Phase 4.

@@ -31,9 +31,14 @@ import { signIn, signUp } from "@/_core/auth";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
+import { useLocation, useSearchParams } from "wouter";
 import { formatDeadlineCountdown, isDeadlineUrgent } from "@shared/deadlines";
 import { authRedirectPath } from "@shared/redirects";
+import {
+  OPPORTUNITY_PAGE_SIZE,
+  parseOpportunitySearch,
+  updateOpportunitySearch,
+} from "@shared/opportunity-search";
 const CvBuilderWorkspace = lazy(() => import("@/pages/CvBuilder"));
 
 type Category =
@@ -64,6 +69,13 @@ type Opening = {
   description: string;
   requirements: string[];
   externalApplicationUrl?: string | null;
+  canonicalUrl?: string | null;
+  sourceName?: string | null;
+  sourceOfficialUrl?: string | null;
+  sourceLastChecked?: string | Date | null;
+  verifiedAt?: string | Date | null;
+  minAge?: number | null;
+  maxAge?: number | null;
 };
 
 type OpportunityApiItem = {
@@ -88,6 +100,7 @@ type OpportunityApiItem = {
   canonicalUrl?: string | null;
   organisationName?: string | null;
   sourceName?: string | null;
+  sourceOfficialUrl?: string | null;
   sourceLastChecked?: string | Date | null;
   verifiedAt?: string | Date | null;
 };
@@ -140,6 +153,13 @@ function toOpening(item: OpportunityApiItem): Opening {
       ...(item.requiredSkills || []),
     ].filter(Boolean) as string[],
     externalApplicationUrl: item.externalApplicationUrl,
+    canonicalUrl: item.canonicalUrl,
+    sourceName: item.sourceName,
+    sourceOfficialUrl: item.sourceOfficialUrl,
+    sourceLastChecked: item.sourceLastChecked,
+    verifiedAt: item.verifiedAt,
+    minAge: item.minAge,
+    maxAge: item.maxAge,
   };
 }
 
@@ -212,12 +232,15 @@ function Button({
 
 function Welcome() {
   const [, navigate] = useLocation();
+  const catalogue = trpc.opportunities.summary.useQuery(undefined, {
+    staleTime: 60_000,
+  });
   const routes = [
-    ["Apprenticeships", "Earn while you learn", "pink", "A"],
-    ["University", "UCAS help and deadlines", "lilac", "U"],
-    ["Internships", "Try a career first", "peach", "I"],
-    ["Jobs", "Local roles, matched to you", "mint", "J"],
-    ["Graduate roles", "Start your career", "pink", "G"],
+    ["Apprenticeships", "Training and paid work", "pink", "A"],
+    ["University", "Explore study routes", "lilac", "U"],
+    ["Internships", "Explore work experience", "peach", "I"],
+    ["Jobs", "Explore local opportunities", "mint", "J"],
+    ["Graduate roles", "Explore early-career roles", "pink", "G"],
   ];
   return (
     <main className="welcome-page">
@@ -252,13 +275,12 @@ function Welcome() {
             <span>step after school.</span>
           </h1>
           <p>
-            Apprenticeships, university, internships, jobs and graduate roles in
-            one place, with free help on your CV, cover letters and UCAS
-            statement.
+            Explore opportunities across Warwickshire and use your workspace to
+            plan your next step after school.
           </p>
           <div className="hero-actions">
             <Button onClick={() => navigate("/start")}>
-              Get started, it's free <ArrowRight size={18} />
+              Get started <ArrowRight size={18} />
             </Button>
             <Button
               variant="secondary"
@@ -269,23 +291,20 @@ function Welcome() {
           </div>
           <div className="proof-row">
             <div>
-              <strong>5</strong>
-              <span>routes to explore</span>
-            </div>
-            <div>
-              <strong>Clear</strong>
-              <span>deadline tracking</span>
-            </div>
-            <div>
-              <strong>Free</strong>
-              <span>for every student</span>
+              <strong aria-live="polite">
+                {catalogue.isLoading
+                  ? "Checking"
+                  : catalogue.isError
+                    ? "Unavailable"
+                    : (catalogue.data?.total ?? "Unavailable")}
+              </strong>
+              <span>verified opportunities currently available</span>
             </div>
           </div>
         </div>
         <div className="pathway-showcase">
           <div className="showcase-heading">
-            <span>Where are you heading?</span>
-            <span className="sample-note">Example pathways</span>
+            <span>Browse opportunity types</span>
           </div>
           {routes.map(([title, description, color, letter]) => (
             <button
@@ -302,12 +321,127 @@ function Welcome() {
             </button>
           ))}
           <p className="sample-caption">
-            Sample pathway labels. Browse openings without signing in.
+            Browse the live catalogue without signing in.
           </p>
         </div>
       </section>
+      <section
+        className="catalogue-preview"
+        aria-labelledby="closing-soon-title"
+      >
+        <div className="catalogue-preview-heading">
+          <div>
+            <h2 id="closing-soon-title">Closing soon</h2>
+            <p>Published opportunities from active, healthy sources.</p>
+          </div>
+          <Button variant="secondary" onClick={() => navigate("/app/explore")}>
+            Browse all opportunities <ArrowRight size={16} />
+          </Button>
+        </div>
+        {catalogue.isLoading && (
+          <div
+            className="catalogue-skeleton-grid"
+            role="status"
+            aria-label="Loading verified opportunities"
+          >
+            {[1, 2, 3].map(item => (
+              <div
+                className="catalogue-skeleton"
+                key={item}
+                aria-hidden="true"
+              />
+            ))}
+          </div>
+        )}
+        {catalogue.isError && (
+          <div className="catalogue-empty" role="alert">
+            <strong>We could not check the opportunity catalogue.</strong>
+            <span>Please try again, or browse the catalogue page.</span>
+            <button className="text-button" onClick={() => catalogue.refetch()}>
+              Try again
+            </button>
+          </div>
+        )}
+        {!catalogue.isLoading &&
+          !catalogue.isError &&
+          catalogue.data?.soonest.length === 0 && (
+            <div className="catalogue-empty">
+              <strong>
+                No verified opportunities are currently available.
+              </strong>
+              <span>Check back later or browse published guides.</span>
+              <a href="/app/guides">Browse guides</a>
+            </div>
+          )}
+        {!catalogue.isLoading &&
+          !catalogue.isError &&
+          (catalogue.data?.soonest.length ?? 0) > 0 && (
+            <div className="catalogue-preview-grid">
+              {catalogue.data?.soonest.map(item => (
+                <article className="catalogue-preview-card" key={item.id}>
+                  <div className="catalogue-card-top">
+                    <span className="category-label">
+                      {item.organisationName || "Organisation not supplied"}
+                    </span>
+                    <span className="status-tag">
+                      {formatDeadlineCountdown(item.applicationDeadlineAt)}
+                    </span>
+                  </div>
+                  <h3>
+                    <button onClick={() => navigate(`/app/opening/${item.id}`)}>
+                      {item.title}
+                    </button>
+                  </h3>
+                  <p className="catalogue-card-location">
+                    {item.district || item.location || "Location not supplied"}
+                    {item.minAge != null &&
+                      item.maxAge != null &&
+                      ` · Ages ${item.minAge}–${item.maxAge}`}
+                  </p>
+                  <p className="catalogue-card-provenance">
+                    Source: {item.sourceName || "Source name not supplied"}
+                    <br />
+                    Source checked:{" "}
+                    {formatOpportunityDate(
+                      item.sourceLastChecked,
+                      "Not recorded"
+                    )}
+                    <br />
+                    Verified:{" "}
+                    {formatOpportunityDate(item.verifiedAt, "Not recorded")}
+                  </p>
+                  <div className="catalogue-card-links">
+                    {item.sourceOfficialUrl && (
+                      <a
+                        href={item.sourceOfficialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Source details
+                      </a>
+                    )}
+                    <a
+                      href={
+                        item.externalApplicationUrl ||
+                        item.canonicalUrl ||
+                        undefined
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-disabled={
+                        !item.externalApplicationUrl && !item.canonicalUrl
+                      }
+                    >
+                      Original listing
+                    </a>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+      </section>
       <footer className="welcome-footer">
-        <span>Free to use. Your answers stay private.</span>
+        <span>Browse published opportunities without signing in.</span>
         <a href="/app/guides">Explore work experience guides</a>
       </footer>
     </main>
@@ -1012,6 +1146,11 @@ function OpeningCard({
       <p className="opening-employer">
         {opening.employer} · {opening.location}
       </p>
+      <p className="opening-source-meta">
+        {opening.sourceName || "Source not recorded"} · Checked{" "}
+        {formatOpportunityDate(opening.sourceLastChecked, "date unavailable")} ·
+        Verified {formatOpportunityDate(opening.verifiedAt, "date unavailable")}
+      </p>
       <div className="opening-card-bottom">
         <span>{opening.detail}</span>
         <button
@@ -1139,39 +1278,77 @@ function HomeScreen({
 
 function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
   const { user } = useAuth();
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [kind, setKind] = useState("");
-  const [category, setCategory] = useState("");
-  const [type, setType] = useState("");
-  const [district, setDistrict] = useState("");
-  const [sort, setSort] = useState<"closing_soonest" | "newest" | "title">(
-    "closing_soonest"
-  );
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQ(q.trim()), 250);
-    return () => window.clearTimeout(timer);
-  }, [q]);
+  const [urlParams, setUrlParams] = useSearchParams();
+  const rawSearch = urlParams.toString();
   const filters = trpc.opportunities.filters.useQuery();
-  const query = trpc.opportunities.list.useQuery({
-    search: debouncedQ || undefined,
-    route: (kind || undefined) as never,
-    category: category || undefined,
-    type: (type || undefined) as never,
-    district: (district || undefined) as never,
-    page: 1,
-    pageSize: 50,
-    sort,
-  });
+  const parsedSearch = useMemo(
+    () => parseOpportunitySearch(rawSearch, filters.data),
+    [rawSearch, filters.data]
+  );
+  const searchState = parsedSearch.state;
+  const [searchDraft, setSearchDraft] = useState(searchState.search ?? "");
+
+  useEffect(() => {
+    setSearchDraft(searchState.search ?? "");
+  }, [searchState.search]);
+
+  useEffect(() => {
+    if (!filters.data || parsedSearch.normalizedSearch === rawSearch) return;
+    setUrlParams(parsedSearch.normalizedSearch, { replace: true });
+  }, [filters.data, parsedSearch.normalizedSearch, rawSearch, setUrlParams]);
+
+  useEffect(() => {
+    const nextSearch = searchDraft.trim().slice(0, 120);
+    if (nextSearch === (searchState.search ?? "")) return;
+    const timer = window.setTimeout(() => {
+      setUrlParams(
+        current =>
+          updateOpportunitySearch(
+            current.toString(),
+            { q: nextSearch || null },
+            filters.data
+          ),
+        { replace: true }
+      );
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [filters.data, searchDraft, searchState.search, setUrlParams]);
+
+  const updateParams = (
+    patch: Parameters<typeof updateOpportunitySearch>[1],
+    replace = false
+  ) => {
+    setUrlParams(
+      current =>
+        updateOpportunitySearch(current.toString(), patch, filters.data),
+      { replace }
+    );
+  };
+
+  const query = trpc.opportunities.list.useQuery(
+    {
+      search: searchState.search,
+      route: (searchState.route || undefined) as never,
+      category: searchState.category,
+      type: (searchState.type || undefined) as never,
+      district: (searchState.district || undefined) as never,
+      page: searchState.page,
+      pageSize: OPPORTUNITY_PAGE_SIZE,
+      sort: searchState.sort,
+    },
+    { enabled: Boolean(filters.data) }
+  );
   const saved = trpc.opportunities.savedList.useQuery(undefined, {
     enabled: Boolean(user),
   });
   const utils = trpc.useUtils();
   const save = trpc.opportunities.save.useMutation({
     onSuccess: () => utils.opportunities.savedList.invalidate(),
+    onError: error => toast.error(error.message),
   });
   const unsave = trpc.opportunities.unsave.useMutation({
     onSuccess: () => utils.opportunities.savedList.invalidate(),
+    onError: error => toast.error(error.message),
   });
   const toggleSave = (id: string) => {
     if (!user) {
@@ -1184,14 +1361,37 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
   const list = (query.data?.items || []).map(item =>
     toOpening(item as OpportunityApiItem)
   );
+  const total = query.data?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / OPPORTUNITY_PAGE_SIZE));
+
+  useEffect(() => {
+    if (query.data && searchState.page > pageCount) {
+      setUrlParams(
+        current =>
+          updateOpportunitySearch(
+            current.toString(),
+            { page: pageCount },
+            filters.data
+          ),
+        { replace: true }
+      );
+    }
+  }, [filters.data, pageCount, query.data, searchState.page, setUrlParams]);
+
   const clear = () => {
-    setQ("");
-    setKind("");
-    setCategory("");
-    setType("");
-    setDistrict("");
-    setSort("closing_soonest");
+    setSearchDraft("");
+    updateParams({
+      q: null,
+      route: null,
+      category: null,
+      type: null,
+      district: null,
+      sort: null,
+    });
   };
+  const loading = filters.isLoading || query.isLoading;
+  const failed = filters.isError || query.isError;
+
   return (
     <>
       <div className="page-heading">
@@ -1205,28 +1405,26 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
         <Search size={19} />
         <span className="sr-only">Search openings</span>
         <input
-          value={q}
-          onChange={e => setQ(e.target.value)}
+          value={searchDraft}
+          onChange={event => setSearchDraft(event.target.value)}
           placeholder="Search roles, employers or places"
         />
       </label>
       <div className="explore-filters">
         <div className="filter-row" role="group" aria-label="Filter by route">
           <button
-            role="button"
-            aria-pressed={!kind}
-            className={`filter-chip ${!kind ? "is-selected" : ""}`}
-            onClick={() => setKind("")}
+            aria-pressed={!searchState.route}
+            className={`filter-chip ${!searchState.route ? "is-selected" : ""}`}
+            onClick={() => updateParams({ route: null })}
           >
             All routes
           </button>
           {(filters.data?.routes || []).map(item => (
             <button
               key={item}
-              role="button"
-              aria-pressed={kind === item}
-              className={`filter-chip ${kind === item ? "is-selected" : ""}`}
-              onClick={() => setKind(item)}
+              aria-pressed={searchState.route === item}
+              className={`filter-chip ${searchState.route === item ? "is-selected" : ""}`}
+              onClick={() => updateParams({ route: item })}
             >
               {item}
             </button>
@@ -1234,7 +1432,12 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
         </div>
         <label className="select-wrap">
           <span className="sr-only">District</span>
-          <select value={district} onChange={e => setDistrict(e.target.value)}>
+          <select
+            value={searchState.district ?? ""}
+            onChange={event =>
+              updateParams({ district: event.target.value || null })
+            }
+          >
             <option value="">All Warwickshire</option>
             {(filters.data?.districts || []).map(item => (
               <option key={item}>{item}</option>
@@ -1244,7 +1447,12 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
         </label>
         <label className="select-wrap">
           <span className="sr-only">Category</span>
-          <select value={category} onChange={e => setCategory(e.target.value)}>
+          <select
+            value={searchState.category ?? ""}
+            onChange={event =>
+              updateParams({ category: event.target.value || null })
+            }
+          >
             <option value="">All categories</option>
             {(filters.data?.categories || []).map(item => (
               <option key={item}>{item}</option>
@@ -1253,10 +1461,27 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
           <ChevronDown size={15} />
         </label>
         <label className="select-wrap">
+          <span className="sr-only">Opportunity type</span>
+          <select
+            value={searchState.type ?? ""}
+            onChange={event =>
+              updateParams({ type: event.target.value || null })
+            }
+          >
+            <option value="">All types</option>
+            {(filters.data?.types || []).map(item => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={15} />
+        </label>
+        <label className="select-wrap">
           <span className="sr-only">Sort</span>
           <select
-            value={sort}
-            onChange={e => setSort(e.target.value as typeof sort)}
+            value={searchState.sort}
+            onChange={event => updateParams({ sort: event.target.value })}
           >
             <option value="closing_soonest">Closing soonest</option>
             <option value="newest">Newest</option>
@@ -1265,20 +1490,38 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
           <ChevronDown size={15} />
         </label>
       </div>
-      <div className="list-result-label">
-        {query.isLoading
+      <div className="list-result-label" aria-live="polite">
+        {loading
           ? "Loading published opportunities…"
-          : `${query.data?.total ?? 0} published opportunities`}
+          : `${total} published opportunit${total === 1 ? "y" : "ies"}`}
       </div>
-      {query.isError && (
+      {failed && (
         <EmptyState
           title="We could not load opportunities"
           text="Try again in a moment."
           action="Retry"
-          onAction={() => query.refetch()}
+          onAction={() => {
+            void filters.refetch();
+            void query.refetch();
+          }}
         />
-      )}{" "}
-      {!query.isError && (
+      )}
+      {!failed && loading && (
+        <ul
+          className="opening-list"
+          aria-label="Loading opportunities"
+          aria-busy="true"
+        >
+          {Array.from({ length: 4 }, (_, index) => (
+            <li className="opening-skeleton" key={index} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!failed && !loading && (
         <ul className="opening-list">
           {list.map(item => (
             <li
@@ -1294,6 +1537,18 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
                 <span>
                   {item.employer} · {item.location} · {item.detail}
                 </span>
+                <small>
+                  {item.sourceName || "Source not recorded"} · Checked{" "}
+                  {formatOpportunityDate(
+                    item.sourceLastChecked,
+                    "check date unavailable"
+                  )}{" "}
+                  · Verified{" "}
+                  {formatOpportunityDate(
+                    item.verifiedAt,
+                    "verification unavailable"
+                  )}
+                </small>
               </button>
               <span className="status-tag">{item.closing}</span>
               <button
@@ -1315,13 +1570,38 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
           ))}
         </ul>
       )}
-      {!query.isLoading && !query.isError && !list.length && (
+      {!loading && !failed && !list.length && (
         <EmptyState
           title="No published opportunities match those filters"
           text="Try widening your search or clearing a filter."
           action="Clear filters"
           onAction={clear}
         />
+      )}
+      {!failed && !loading && total > 0 && (
+        <nav className="explore-pagination" aria-label="Opportunity pages">
+          <button
+            type="button"
+            onClick={() =>
+              updateParams({ page: Math.max(1, searchState.page - 1) })
+            }
+            disabled={searchState.page <= 1}
+          >
+            Previous
+          </button>
+          <span aria-live="polite">
+            Page {searchState.page} of {pageCount}
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              updateParams({ page: Math.min(pageCount, searchState.page + 1) })
+            }
+            disabled={searchState.page >= pageCount}
+          >
+            Next
+          </button>
+        </nav>
       )}
       <p className="data-note">
         <ShieldCheck size={15} />
@@ -1413,10 +1693,12 @@ function OpeningDetail({
         <div>
           <p className="employer-line">
             {opening.employer}{" "}
-            <span className="sample-verified">
-              <ShieldCheck size={15} />
-              Verified source
-            </span>
+            {opening.verifiedAt && (
+              <span className="sample-verified">
+                <ShieldCheck size={15} />
+                Source verified {formatOpportunityDate(opening.verifiedAt)}
+              </span>
+            )}
           </p>
           <h1>{opening.title}</h1>
           <p className="detail-loc">
@@ -1432,6 +1714,44 @@ function OpeningDetail({
         <Fact label="Route" value={opening.level} tone="lilac" />
         <Fact label="Where" value={opening.location} tone="mint" />
       </div>
+      <section
+        className="source-meta"
+        aria-label="Listing source and verification"
+      >
+        <p>
+          <strong>Source:</strong> {opening.sourceName || "Source not recorded"}
+        </p>
+        <p>
+          <strong>Last checked:</strong>{" "}
+          {formatOpportunityDate(
+            opening.sourceLastChecked,
+            "Check date unavailable"
+          )}
+        </p>
+        <p>
+          <strong>Verification:</strong>{" "}
+          {formatOpportunityDate(
+            opening.verifiedAt,
+            "Verification date unavailable"
+          )}
+        </p>
+        {(opening.canonicalUrl ||
+          opening.sourceOfficialUrl ||
+          opening.externalApplicationUrl) && (
+          <a
+            href={
+              opening.canonicalUrl ||
+              opening.sourceOfficialUrl ||
+              opening.externalApplicationUrl ||
+              undefined
+            }
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View original organisation listing
+          </a>
+        )}
+      </section>
       <div className="detail-columns">
         <div className="detail-main">
           <section className="content-block">
@@ -1506,7 +1826,8 @@ function OpeningDetail({
             {track.isPending ? "Adding…" : "Add to application tracker"}
           </Button>
           <p>
-            Always review the original organisation listing before applying.
+            Empower18 does not submit applications. Always review the original
+            organisation listing before applying.
           </p>
         </aside>
       </div>

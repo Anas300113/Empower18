@@ -102,8 +102,71 @@ export function activePublishedConditions(now = new Date()) {
   );
 }
 
+/** Public summary for landing surfaces; only currently publishable rows count. */
+export async function getPublicCatalogueSummary(now = new Date()) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const where = and(activePublishedConditions(now), sourceActiveCondition());
+  const [totals, soonest] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(opportunities)
+      .leftJoin(
+        opportunitySources,
+        eq(opportunitySources.id, opportunities.sourceId)
+      )
+      .where(where),
+    db
+      .select({
+        id: opportunities.id,
+        title: opportunities.title,
+        organisationName: organisations.name,
+        location: opportunities.location,
+        district: opportunities.district,
+        minAge: opportunities.minAge,
+        maxAge: opportunities.maxAge,
+        applicationDeadlineAt: opportunities.applicationDeadlineAt,
+        canonicalUrl: opportunities.canonicalUrl,
+        externalApplicationUrl: opportunities.externalApplicationUrl,
+        verifiedAt: opportunities.verifiedAt,
+        sourceName: opportunitySources.name,
+        sourceOfficialUrl: opportunitySources.officialUrl,
+        sourceLastChecked: opportunitySources.lastSuccessfulSync,
+      })
+      .from(opportunities)
+      .leftJoin(
+        opportunityOrganisations,
+        eq(opportunityOrganisations.opportunityId, opportunities.id)
+      )
+      .leftJoin(
+        organisations,
+        eq(organisations.id, opportunityOrganisations.organisationId)
+      )
+      .leftJoin(
+        opportunitySources,
+        eq(opportunitySources.id, opportunities.sourceId)
+      )
+      .where(where)
+      .orderBy(
+        asc(opportunities.applicationDeadlineAt),
+        desc(opportunities.publishedAt),
+        asc(opportunities.id)
+      )
+      .limit(5),
+  ]);
+
+  return {
+    total: Number(totals[0]?.total ?? 0),
+    soonest,
+    asOf: now.toISOString(),
+  };
+}
+
 function sourceActiveCondition() {
-  return eq(opportunitySources.isActive, true);
+  return and(
+    eq(opportunitySources.isActive, true),
+    eq(opportunitySources.reliabilityStatus, "healthy")
+  );
 }
 
 function listOrder(sort: OpportunityListFilters["sort"]) {
@@ -323,14 +386,16 @@ export async function listSavedOpportunities(userId: string) {
         ? "unavailable"
         : !source?.isActive
           ? "source_inactive"
-          : opportunity.expiresAt && opportunity.expiresAt <= now
-            ? "expired"
-            : opportunity.applicationDeadlineAt &&
-                opportunity.applicationDeadlineAt < now
-              ? "deadline_passed"
-              : opportunity.nextReviewAt && opportunity.nextReviewAt < now
-                ? "review_overdue"
-                : "available";
+          : source.reliabilityStatus !== "healthy"
+            ? "source_unavailable"
+            : opportunity.expiresAt && opportunity.expiresAt <= now
+              ? "expired"
+              : opportunity.applicationDeadlineAt &&
+                  opportunity.applicationDeadlineAt < now
+                ? "deadline_passed"
+                : opportunity.nextReviewAt && opportunity.nextReviewAt < now
+                  ? "review_overdue"
+                  : "available";
 
     return {
       ...opportunity,
