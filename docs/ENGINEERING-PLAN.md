@@ -130,4 +130,18 @@ Add privacy-scrubbed error monitoring, uptime and zero-catalogue alerts, tested 
 
 ## Current status
 
-Phase 0 was approved and Phase 1 has reached its review checkpoint on the same `docs/engineering-plan` branch. Phase 1 changes are not yet committed or pushed. The implementation summary and command evidence are recorded in the task conversation; Phase 2 must not start until this checkpoint is reviewed.
+Phase 0 was approved. Phase 1 was implemented and committed directly to `main` at `3203027` (`feat: stabilize security and browser quality gates`). Phase 2 was implemented directly on `main` and reached its validation checkpoint on 10 December 2026.
+
+Phase 2 included canonical `/app/*` routing, legacy route redirects, removal of the obsolete student platform page, extraction of the protected admin surface to `client/src/pages/Admin.tsx`, removal of confirmed-unreferenced starter files and dependencies, and Playwright coverage for canonical button navigation and legacy redirects. The admin surface remains protected by the existing role gate; the student workspace routes intentionally remain reachable for public catalogue browsing and present sign-in prompts when account actions require authentication.
+
+Phase 2 validation evidence:
+
+- `pnpm check` — passed with zero TypeScript errors.
+- `pnpm test` — 76 passed, 16 skipped because database/RLS tests require environment-dependent services.
+- `pnpm build` — passed; Vite/Nitro emitted existing dependency annotation and chunk-size warnings only.
+- `pnpm lint` — passed with zero errors and two existing React hook warnings.
+- `pnpm check:encoding` — passed.
+- `pnpm test:e2e` — 5 passed, including axe coverage and legacy-route redirect coverage.
+- `git diff --check` — passed.
+
+The external Supabase, production deployment, database/RLS, source-permission and GitHub Actions checks remain environment-dependent and are not claimed as locally verified. Phase 3 must not start until this Phase 2 checkpoint is reviewed.

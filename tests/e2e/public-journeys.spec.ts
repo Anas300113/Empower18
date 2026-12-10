@@ -7,6 +7,8 @@ test.describe("public student journeys", () => {
     await expect(page.getByRole("heading", { name: /find your next/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /browse pathways/i })).toBeVisible();
     await expect(page.getByText(/sample date · check source/i)).toHaveCount(0);
+    await page.getByRole("button", { name: /browse pathways/i }).click();
+    await expect(page).toHaveURL(/\/app\/explore$/);
   });
 
   test("public explore route renders an empty or live catalogue state", async ({ page }) => {
@@ -19,6 +21,21 @@ test.describe("public student journeys", () => {
     await page.goto("/login?next=%2Fapp%2Ftracker");
     await expect(page).toHaveURL(/\/signin\?next=%2Fapp%2Ftracker$/);
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+
+  test("legacy student routes redirect to canonical workspace routes", async ({ page }) => {
+    const redirects = [
+      ["/dashboard", "/app"],
+      ["/opportunities", "/app/explore"],
+      ["/applications", "/app/tracker"],
+      ["/tools/cv", "/app/cv"],
+      ["/notifications", "/app/alerts"],
+      ["/settings", "/app/profile"],
+    ] as const;
+    for (const [legacy, canonical] of redirects) {
+      await page.goto(legacy);
+      await expect(page).toHaveURL(new RegExp(`${canonical.replaceAll("/", "\\/")}$`));
+    }
   });
 
   test("public landing page has no serious axe violations", async ({ page }) => {
