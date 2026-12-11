@@ -13,6 +13,7 @@ import {
   OPPORTUNITY_ROUTES,
   WARWICKSHIRE_DISTRICTS,
 } from "../db/opportunities";
+import { getStudentProfileByUserId } from "../db/profile";
 
 const opportunityType = z.enum(["apprenticeship", "internship", "traineeship", "part_time", "full_time", "volunteering", "work_experience"]);
 const listInput = z.object({
@@ -34,6 +35,19 @@ const listInput = z.object({
 export const opportunitiesRouter = router({
   summary: publicProcedure.query(() => getPublicCatalogueSummary()),
   list: publicProcedure.input(listInput.optional()).query(({ input }) => listPublishedOpportunities(input ?? {})),
+  matches: studentProcedure.query(async ({ ctx }) => {
+    const studentProfile = await getStudentProfileByUserId(ctx.user.id);
+    const selectedRoutes = (studentProfile?.routesOfInterest ?? []).filter(
+      route => (OPPORTUNITY_ROUTES as readonly string[]).includes(route)
+    );
+    const matches = await listPublishedOpportunities({
+      routes: selectedRoutes.length ? selectedRoutes : undefined,
+      page: 1,
+      pageSize: 4,
+      sort: "closing_soonest",
+    });
+    return { ...matches, hasPreferences: selectedRoutes.length > 0 };
+  }),
   getById: publicProcedure.input(z.object({ id: z.string().uuid() })).query(({ input }) => getPublishedOpportunity(input.id)),
   filters: publicProcedure.query(() => ({ districts: [...WARWICKSHIRE_DISTRICTS], routes: [...OPPORTUNITY_ROUTES], categories: [...OPPORTUNITY_CATEGORIES], types: opportunityType.options })),
   related: publicProcedure.input(z.object({ id: z.string().uuid() })).query(({ input }) => getRelatedPublishedOpportunities(input.id)),

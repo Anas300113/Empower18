@@ -124,4 +124,68 @@ test.describe("public student journeys", () => {
       )
     ).toEqual([]);
   });
+
+  test("keyboard navigation moves focus to the new route main region", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const browse = page.getByRole("button", { name: /browse pathways/i });
+    await browse.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/app\/explore$/);
+    await expect(page.locator(".app-shell .main-content")).toBeFocused();
+    await expect(
+      page.getByRole("heading", { name: /find the role/i })
+    ).toBeVisible();
+  });
+
+  test("private workspace navigation clears public canonical metadata", async ({
+    page,
+  }) => {
+    await page.goto("/app/explore");
+    await expect(page).toHaveTitle(/Explore published opportunities/);
+    await page.goto("/app/tracker");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex,follow"
+    );
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+    await expect(page.locator('#e18-opportunity-jsonld')).toHaveCount(0);
+  });
+
+  test("unavailable opportunity details keep their noindex metadata", async ({
+    page,
+  }) => {
+    await page.goto("/app/opening/00000000-0000-4000-8000-000000000000");
+    await expect(page).toHaveTitle("Opportunity unavailable | Empower18");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex,follow"
+    );
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    await expect(page.locator('#e18-opportunity-jsonld')).toHaveCount(0);
+  });
+
+  test("robots policy excludes private workspace paths and permits public content", async ({
+    page,
+  }) => {
+    const response = await page.request.get("/robots.txt");
+    expect(response.ok()).toBeTruthy();
+    const robots = await response.text();
+    expect(robots).toContain("Disallow: /app/");
+    expect(robots).toContain("Allow: /app/explore");
+    expect(robots).toContain("Allow: /app/opening/");
+  });
+
+  test("Explore has no serious or critical axe violations", async ({ page }) => {
+    await page.goto("/app/explore");
+    await injectAxe(page);
+    const violations = await getViolations(page);
+    expect(
+      violations.filter(
+        ({ impact }) => impact === "critical" || impact === "serious"
+      )
+    ).toEqual([]);
+  });
 });

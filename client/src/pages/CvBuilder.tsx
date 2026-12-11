@@ -464,6 +464,7 @@ export default function CvBuilder() {
     },
     onError: error => toast.error(error.message),
   });
+  const mutateUpdate = updateDocument.mutate;
 
   useEffect(() => {
     if (!activeId && documents.data?.length) setActiveId(documents.data[0].id);
@@ -483,10 +484,10 @@ export default function CvBuilder() {
     if (!activeId || !hydrated.current || !dirty) return;
     setSaveState("Saving soon…");
     const timer = window.setTimeout(() => {
-      updateDocument.mutate({ id: activeId, title, template, content });
+      mutateUpdate({ id: activeId, title, template, content });
     }, 850);
     return () => window.clearTimeout(timer);
-  }, [activeId, content, dirty, template, title]);
+  }, [activeId, content, dirty, template, title, mutateUpdate]);
 
   const fullName = useMemo(() => {
     const metadata = user?.user_metadata as { name?: string } | undefined;
@@ -509,8 +510,29 @@ export default function CvBuilder() {
 
   if (documents.isLoading) {
     return (
-      <main className="container-wide platform-main">
+      <main className="container-wide platform-main" role="status" aria-busy="true">
         <p className="field-hint">Loading your CVs…</p>
+      </main>
+    );
+  }
+  if (documents.isError) {
+    return (
+      <main className="container-wide platform-main">
+        <h1>We could not load your CVs</h1>
+        <p>Your saved documents have not been changed.</p>
+        <button className="button button-primary" type="button" onClick={() => void documents.refetch()}>Try again</button>
+      </main>
+    );
+  }
+  if (activeId && activeDocument.isLoading) {
+    return <main className="container-wide platform-main" role="status" aria-busy="true"><p>Loading your selected CV…</p></main>;
+  }
+  if (activeId && activeDocument.isError) {
+    return (
+      <main className="container-wide platform-main">
+        <h1>We could not open this CV</h1>
+        <p>The document is still in your account. Retry loading it or choose another CV.</p>
+        <button className="button button-primary" type="button" onClick={() => void activeDocument.refetch()}>Try again</button>
       </main>
     );
   }

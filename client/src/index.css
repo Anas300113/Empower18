@@ -117,6 +117,38 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 
 /* Onboarding */
 .onboarding-page { min-height: 100vh; padding: 0 32px 28px; display: flex; flex-direction: column; }
+.onboarding-header { min-height: 78px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.onboarding-header .brand-lockup { text-decoration: none; }
+.onboarding-save { display: inline-flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 13px; }
+.onboarding-main { width: min(100%, 850px); margin: 12px auto 0; }
+.onboarding-progress { margin: 0 auto 14px; }
+.onboarding-progress > p { margin: 8px 0 6px; color: var(--text-secondary); font-size: 13px; }
+.progress-line { height: 5px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.progress-line > span { display: block; height: 100%; border-radius: inherit; background: var(--orange); transition: width 180ms var(--ease-standard); }
+.progress-labels { margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; list-style: none; }
+.progress-labels li { min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; }
+.progress-labels li.current { color: var(--navy); font-weight: 700; }
+.progress-labels li > span { width: 23px; height: 23px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.progress-labels li.current > span { border-color: var(--navy); background: var(--navy); color: var(--surface); }
+.onboarding-card h1:focus { outline: 2px solid var(--navy); outline-offset: 5px; }
+.onboarding-card .onboarding-lede { max-width: 66ch; margin: 0 0 18px; color: var(--text-secondary); line-height: 1.55; }
+.choice-grid { width: min(100%, 650px); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.choice-chip { min-height: 48px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; background: var(--surface); color: var(--navy); text-align: left; }
+.choice-chip.selected, .route-option.selected { border-color: var(--navy); background: var(--panel); }
+.choice-stack { width: min(100%, 650px); display: grid; gap: 9px; }
+.route-option { min-height: 58px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: center; gap: 12px; background: var(--surface); color: var(--navy); text-align: left; }
+.route-option > span:last-child { min-width: 0; }
+.route-option strong, .route-option small { display: block; }
+.route-option small { margin-top: 3px; color: var(--text-secondary); line-height: 1.4; }
+.route-check { width: 22px; height: 22px; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
+.route-option.selected .route-check { border-color: var(--navy); background: var(--navy); color: var(--surface); }
+.summary-panel { width: min(100%, 650px); margin: 16px 0; padding: 16px; border-radius: 16px; background: var(--panel); display: grid; gap: 12px; }
+.summary-panel > div { display: grid; gap: 3px; }
+.summary-panel span { color: var(--text-secondary); font-size: 12px; }
+.summary-panel strong { overflow-wrap: anywhere; }
+.onboarding-actions { margin-top: 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.onboarding-actions .button { min-height: 48px; }
+.progress-checklist { margin: 12px 0; padding-left: 20px; display: grid; gap: 8px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
 .onboard-top { width: 100%; max-width: 1100px; height: 88px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
 .onboarding-card { width: min(100%, 820px); min-height: 610px; margin: 14px auto 0; padding: 35px 42px; border-radius: var(--radius-panel); background: var(--surface); display: flex; flex-direction: column; }
 .progress-caption { display: flex; justify-content: space-between; color: var(--text-secondary); font-size: 13px; }
@@ -534,6 +566,13 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   .route-tile { min-height: 66px; }
   .welcome-footer { gap: 10px; font-size: 11px; }
   .onboarding-page { padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
+  .onboarding-header { min-height: 68px; }
+  .onboarding-main { margin-top: 5px; }
+  .progress-labels { gap: 3px; }
+  .progress-labels li { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 10px; }
+  .progress-labels li > span { width: 22px; height: 22px; }
+  .choice-grid { grid-template-columns: 1fr; gap: 8px; }
+  .onboarding-actions .button { min-height: 48px; padding: 0 14px; }
   .onboard-top { height: 68px; }
   .onboard-top .brand-lockup { font-size: 15px; }
   .onboarding-card { min-height: calc(100svh - 135px); margin-top: 8px; padding: 23px 20px; border-radius: 25px; }

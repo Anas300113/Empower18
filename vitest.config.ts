@@ -17,6 +17,7 @@ export default defineConfig({
     include: [
       "server/**/*.test.ts",
       "server/**/*.spec.ts",
+      "shared/**/*.test.ts",
       "server/_tests/rls/rls-tests.ts",
     ],
   },

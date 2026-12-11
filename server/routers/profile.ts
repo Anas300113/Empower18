@@ -7,9 +7,10 @@ import {
 import {
   getFullProfile,
   upsertProfile,
-  upsertStudentProfile,
+  saveOnboarding,
   ensureStudentRole,
 } from "../db/profile";
+import { onboardingInputSchema } from "../../shared/onboarding";
 
 export const profileRouter = router({
   /**
@@ -53,34 +54,13 @@ export const profileRouter = router({
    * Can be called multiple times; data is merged/upserted.
    */
   onboarding: studentProcedure
-    .input(
-      z.object({
-        ageBand: z.string().max(16).refine(value => ["16–17", "18+", "Prefer not to say"].includes(value), "Select an eligible age group").optional().nullable(),
-        district: z.string().max(64).optional().nullable(),
-        educationLevel: z.string().max(64).optional().nullable(),
-        interests: z.array(z.string()).optional(),
-        routesOfInterest: z.array(z.string()).optional(),
-        goals: z.string().optional().nullable(),
-        accessibilityNeeds: z.string().optional().nullable(),
-        onboardingCompleted: z.boolean().optional(),
-      })
-    )
+    .input(onboardingInputSchema)
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.user?.id;
       if (!userId) {
         throw new Error("User not authenticated");
       }
-      const studentProfile = await upsertStudentProfile(userId, {
-        ageBand: input.ageBand,
-        district: input.district,
-        educationLevel: input.educationLevel,
-        interests: input.interests,
-        routesOfInterest: input.routesOfInterest,
-        goals: input.goals,
-        accessibilityNeeds: input.accessibilityNeeds,
-        onboardingCompleted: input.onboardingCompleted,
-      });
-      return { studentProfile };
+      return saveOnboarding(userId, input);
     }),
 });
 

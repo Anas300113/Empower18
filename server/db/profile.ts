@@ -6,6 +6,7 @@ import {
   type Profile,
   type StudentProfile,
 } from "../../drizzle/schema";
+import type { OnboardingInput } from "../../shared/onboarding";
 import { getDb } from "./index";
 
 /**
@@ -154,6 +155,52 @@ export async function upsertStudentProfile(
     })
     .returning();
   return created;
+}
+
+/**
+ * Persist first-run answers once, atomically, across the two profile tables.
+ * The user ID is server-derived and is never part of the client input.
+ */
+export async function saveOnboarding(
+  userId: string,
+  data: OnboardingInput
+): Promise<{ profile: Profile; studentProfile: StudentProfile }> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+
+  return db.transaction(async tx => {
+    const [profile] = await tx
+      .insert(profiles)
+      .values({ userId, displayName: data.displayName })
+      .onConflictDoUpdate({
+        target: profiles.userId,
+        set: { displayName: data.displayName, updatedAt: new Date() },
+      })
+      .returning();
+    const [studentProfile] = await tx
+      .insert(studentProfiles)
+      .values({
+        userId,
+        ageBand: data.ageBand,
+        district: data.district,
+        interests: [...data.interests],
+        routesOfInterest: [...data.routesOfInterest],
+        onboardingCompleted: true,
+      })
+      .onConflictDoUpdate({
+        target: studentProfiles.userId,
+        set: {
+          ageBand: data.ageBand,
+          district: data.district,
+          interests: [...data.interests],
+          routesOfInterest: [...data.routesOfInterest],
+          onboardingCompleted: true,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return { profile, studentProfile };
+  });
 }
 
 /**

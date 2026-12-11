@@ -65,6 +65,7 @@ export type OpportunityListFilters = {
   district?: string;
   type?: Opportunity["type"];
   category?: string;
+  routes?: string[];
   minAge?: number;
   maxAge?: number;
   route?: string;
@@ -236,6 +237,8 @@ export async function listPublishedOpportunities(
       ) as any
     );
   if (filters.route) conditions.push(eq(opportunities.route, filters.route));
+  if (filters.routes?.length)
+    conditions.push(inArray(opportunities.route, filters.routes));
   if (filters.deliveryMethod)
     conditions.push(eq(opportunities.deliveryMethod, filters.deliveryMethod));
   if (filters.remoteEligible !== undefined)

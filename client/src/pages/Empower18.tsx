@@ -26,7 +26,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { lazy, useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { signIn, signUp } from "@/_core/auth";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -34,6 +34,8 @@ import { toast } from "sonner";
 import { useLocation, useSearchParams } from "wouter";
 import { formatDeadlineCountdown, isDeadlineUrgent } from "@shared/deadlines";
 import { authRedirectPath } from "@shared/redirects";
+import { applyOpportunityMetadata, applyWorkspaceMetadata } from "@/lib/routeMetadata";
+import type { JobPostingCandidate } from "@shared/seo";
 import {
   OPPORTUNITY_PAGE_SIZE,
   parseOpportunitySearch,
@@ -1060,10 +1062,18 @@ function MobileTabs({
 
 function RightPanel({
   savedCount,
+  trackedCount,
+  progressLoading,
+  progressFailed,
+  onRetry,
   navigate,
   displayName,
 }: {
   savedCount: number;
+  trackedCount: number;
+  progressLoading: boolean;
+  progressFailed: boolean;
+  onRetry: () => void;
   navigate: (path: string) => void;
   displayName: string;
 }) {
@@ -1090,19 +1100,21 @@ function RightPanel({
         <div className="route-progress-head">
           <div>
             <span className="next-label">Your workspace</span>
-            <h3>{savedCount ? "Keep exploring" : "Find your next step"}</h3>
+            <h3>{savedCount && trackedCount ? "Your next steps are underway" : "Build your next-step plan"}</h3>
           </div>
         </div>
-        <p className="field-hint">
-          {savedCount
-            ? `${savedCount} saved opening${savedCount === 1 ? "" : "s"} in your tracker.`
-            : "Save an opportunity to build your personal tracker."}
-        </p>
+        {progressLoading ? <p className="field-hint" role="status" aria-busy="true">Checking your saved and tracked records…</p> : progressFailed ? <div className="field-hint" role="alert">We could not check your saved and tracked records. <button className="text-button" type="button" onClick={onRetry}>Try again</button></div> : <p className="field-hint">
+          {savedCount} saved opportunit{savedCount === 1 ? "y" : "ies"} · {trackedCount} tracked application{trackedCount === 1 ? "" : "s"}
+        </p>}
+        {!progressLoading && !progressFailed && <ul className="progress-checklist" aria-label="Next-step progress">
+          <li>{savedCount > 0 ? "Complete" : "Next"}: save a published opportunity</li>
+          <li>{trackedCount > 0 ? "Complete" : "Next"}: add an application to your tracker</li>
+        </ul>}
         <Button
           className="panel-cta"
-          onClick={() => navigate(savedCount ? "/app/tracker" : "/app/explore")}
+          onClick={() => navigate(trackedCount ? "/app/tracker" : "/app/explore")}
         >
-          {savedCount ? "Open tracker" : "Browse openings"}{" "}
+          {trackedCount ? "Open tracker" : "Browse openings"}{" "}
           <ArrowRight size={15} />
         </Button>
       </section>
@@ -1172,12 +1184,20 @@ function HomeScreen({
   toggleSave,
   displayName,
   opportunities,
+  loading,
+  failed,
+  hasPreferences,
+  onRetry,
 }: {
   navigate: (path: string) => void;
   savedIds: string[];
   toggleSave: (id: string) => void;
   displayName: string;
   opportunities: OpportunityApiItem[];
+  loading: boolean;
+  failed: boolean;
+  hasPreferences: boolean;
+  onRetry: () => void;
 }) {
   const [filter, setFilter] = useState("All");
   const filters = [
@@ -1187,10 +1207,9 @@ function HomeScreen({
     "Internships",
     "Jobs",
   ];
-  const liveOpenings = opportunities.map(toOpening);
   const matched = useMemo(
     () =>
-      liveOpenings.filter(
+      opportunities.map(toOpening).filter(
         item =>
           filter === "All" ||
           item.category
@@ -1245,7 +1264,19 @@ function HomeScreen({
         </button>
       </div>
       <div className="matched-grid">
-        {matched.length ? (
+        {loading ? (
+          <div className="empty-state" role="status" aria-busy="true">
+            <h3>Finding live matches…</h3>
+            <p>Checking currently published opportunities for your selected routes.</p>
+          </div>
+        ) : failed ? (
+          <EmptyState
+            title="We could not load your live matches"
+            text="Your saved preferences are unchanged. Try again or browse all published opportunities."
+            action="Try again"
+            onAction={onRetry}
+          />
+        ) : matched.length ? (
           matched.map(item => (
             <OpeningCard
               key={item.id}
@@ -1260,15 +1291,19 @@ function HomeScreen({
             title={
               opportunities.length
                 ? "No openings match this filter"
-                : "No published opportunities yet"
+                : hasPreferences
+                  ? "No live matches for your selected routes"
+                  : "No route preferences saved yet"
             }
             text={
               opportunities.length
                 ? "Try another pathway or browse all openings."
-                : "The catalogue is being checked. Browse the live catalogue again shortly."
+                : hasPreferences
+                  ? "There are no currently published catalogue listings for those routes. You can still explore all published opportunities."
+                  : "Choose routes in onboarding to personalize matches, or explore every published opportunity now."
             }
-            action="Browse pathways"
-            onAction={() => navigate("/app/explore")}
+            action={opportunities.length ? "Browse pathways" : hasPreferences ? "Explore all opportunities" : "Choose routes"}
+            onAction={() => navigate(opportunities.length || hasPreferences ? "/app/explore" : "/onboarding")}
           />
         )}
       </div>
@@ -1631,6 +1666,13 @@ function OpeningDetail({
     { id },
     { enabled: Boolean(id) }
   );
+  useEffect(() => {
+    applyOpportunityMetadata(
+      id,
+      (query.data as JobPostingCandidate | null | undefined) ?? null,
+      query.isError
+    );
+  }, [id, query.data, query.isError]);
   const utils = trpc.useUtils();
   const save = trpc.opportunities.save.useMutation({
     onSuccess: () =>
@@ -1649,22 +1691,34 @@ function OpeningDetail({
   });
   if (query.isLoading)
     return (
-      <div className="empty-state">
+      <div className="empty-state" role="status" aria-busy="true">
         <Search size={28} />
         <h3>Loading opportunity…</h3>
         <p>Checking the published catalogue.</p>
       </div>
     );
   const raw = query.data as OpportunityApiItem | null | undefined;
-  if (query.isError || !raw)
+  if (query.isError)
+    return (
+      <div className="empty-state">
+        <Search size={28} />
+        <h3>We could not load this opportunity.</h3>
+        <p>The live catalogue could not be reached. Try again, or return to Explore.</p>
+        <Button variant="secondary" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+        <Button variant="secondary" onClick={() => navigate("/app/explore")}>
+          Back to opportunities
+        </Button>
+      </div>
+    );
+  if (!raw)
     return (
       <div className="empty-state">
         <Search size={28} />
         <h3>This opportunity is no longer published.</h3>
         <p>It may have expired, been paused or returned for review.</p>
-        <Button variant="secondary" onClick={() => navigate("/app/explore")}>
-          Back to opportunities
-        </Button>
+        <Button variant="secondary" onClick={() => navigate("/app/explore")}>Back to opportunities</Button>
       </div>
     );
   const opening = toOpening(raw);
@@ -1776,6 +1830,8 @@ function OpeningDetail({
           </section>
           <section className="content-block similar-block">
             <h2>Similar openings</h2>
+            {related.isLoading && <p role="status" aria-busy="true">Checking for related published openings…</p>}
+            {related.isError && <p role="alert">Related openings could not be checked. <button className="text-button" type="button" onClick={() => void related.refetch()}>Try again</button></p>}
             {(related.data || []).map(item => {
               const relatedOpening = toOpening(item as OpportunityApiItem);
               return (
@@ -1794,6 +1850,7 @@ function OpeningDetail({
                 </button>
               );
             })}
+            {!related.isLoading && !related.isError && !related.data?.length && <p>No related published opportunities are available right now.</p>}
           </section>
         </div>
         <aside className="detail-actions">
@@ -1931,11 +1988,19 @@ function TrackerScreen({
         </button>
       </div>
       {applications.isLoading && (
-        <div className="empty-state">
+        <div className="empty-state" role="status" aria-busy="true">
           <h3>Loading your tracker…</h3>
         </div>
       )}
-      {!applications.isLoading && !items.length && (
+      {applications.isError && (
+        <EmptyState
+          title="We could not load your tracker"
+          text="Your saved records have not been changed. Try again to reload them."
+          action="Try again"
+          onAction={() => void applications.refetch()}
+        />
+      )}
+      {!applications.isLoading && !applications.isError && !items.length && (
         <EmptyState
           title="Your tracker is empty"
           text="Save an opportunity or add one to start tracking your next step."
@@ -1943,7 +2008,7 @@ function TrackerScreen({
           onAction={() => navigate("/app/explore")}
         />
       )}{" "}
-      {!applications.isLoading && items.length > 0 && (
+      {!applications.isLoading && !applications.isError && items.length > 0 && (
         <div className="tracker-board">
           {visualStages.map(stage => (
             <section className="tracker-column" key={stage}>
@@ -2089,11 +2154,19 @@ function GuidesScreen({ navigate }: { navigate: (path: string) => void }) {
         <p>Official resources and practical next steps from the programme.</p>
       </div>
       {resources.isLoading && (
-        <div className="empty-state">
+        <div className="empty-state" role="status" aria-busy="true">
           <h3>Loading guides…</h3>
         </div>
       )}
-      {!resources.isLoading && !resources.data?.length && (
+      {resources.isError && (
+        <EmptyState
+          title="We could not load the published guides"
+          text="Try again to check the current programme resources."
+          action="Try again"
+          onAction={() => void resources.refetch()}
+        />
+      )}
+      {!resources.isLoading && !resources.isError && !resources.data?.length && (
         <EmptyState
           title="No guides are published yet"
           text="Check back after the next content review."
@@ -2400,6 +2473,7 @@ function ProfileScreen() {
         </section>
         <section className="display-settings">
           <h2>Display and comfort</h2>
+          <p className="field-hint">These display preferences are saved only in this browser and will not follow you to another device.</p>
           <label className="comfort-setting">
             <span>
               <strong>Calm mode</strong>
@@ -2534,12 +2608,13 @@ function WorkspacePage({
   displayName: string;
 }) {
   const [path] = useLocation();
-  const opportunities = trpc.opportunities.list.useQuery({
-    page: 1,
-    pageSize: 4,
-    sort: "closing_soonest",
+  const opportunities = trpc.opportunities.matches.useQuery(undefined, {
+    enabled: section === "home",
   });
   const saved = trpc.opportunities.savedList.useQuery();
+  const tracked = trpc.applications.list.useQuery(undefined, {
+    enabled: section === "home",
+  });
   const utils = trpc.useUtils();
   const save = trpc.opportunities.save.useMutation({
     onSuccess: () => utils.opportunities.savedList.invalidate(),
@@ -2574,6 +2649,10 @@ function WorkspacePage({
         opportunities={
           (opportunities.data?.items || []) as OpportunityApiItem[]
         }
+        loading={opportunities.isLoading}
+        failed={opportunities.isError}
+        hasPreferences={Boolean(opportunities.data?.hasPreferences)}
+        onRetry={() => void opportunities.refetch()}
       />
     );
   else if (section === "explore")
@@ -2599,13 +2678,17 @@ function WorkspacePage({
     );
   return (
     <div className={`workspace-grid ${section === "home" ? "home-grid" : ""}`}>
-      <main className="main-content">
+      <main id="main-content" tabIndex={-1} className="main-content">
         {header}
         {content}
       </main>
       {section === "home" && (
         <RightPanel
           savedCount={savedIds.length}
+          trackedCount={tracked.data?.length ?? 0}
+          progressLoading={saved.isLoading || tracked.isLoading}
+          progressFailed={saved.isError || tracked.isError}
+          onRetry={() => { void saved.refetch(); void tracked.refetch(); }}
           navigate={navigate}
           displayName={displayName}
         />
@@ -2627,6 +2710,16 @@ function NotFoundWorkspace({ navigate }: { navigate: (path: string) => void }) {
 
 export default function Empower18() {
   const [path, navigate] = useLocation();
+  const previousPath = useRef(path);
+  useEffect(() => {
+    applyWorkspaceMetadata(path);
+    if (previousPath.current !== path) {
+      previousPath.current = path;
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(".app-shell .main-content")?.focus();
+      });
+    }
+  }, [path]);
   useEffect(() => {
     document.documentElement.classList.toggle(
       "calm-mode",
