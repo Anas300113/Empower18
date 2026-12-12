@@ -1,7 +1,7 @@
 # Empower18 pilot readiness
 
-**Assessment date:** 5 December 2026
-**Repository commit:** `b083fcb7a9dcd786ba3ead7f48b593cbb179b45c`
+**Assessment date:** 12 December 2026
+**Repository baseline reviewed:** `eaeac1a0f4130d58aa749b7fb86ea703f4d43975`
 **Decision:** not ready for an unsupervised youth pilot.
 
 ## Readiness status
@@ -11,7 +11,7 @@
 | Supabase authentication and role checks | Yes | Existing coverage | Production service deployed | Authenticated production journey review |
 | Opportunity publication safeguards | Yes | Existing coverage | Existing data operational; new catalogue review incomplete | Source permission and catalogue QA |
 | Opportunity discovery and application tracker | Yes | Partial | Deployed | Browser/mobile journey testing |
-| Structured CV builder | Yes | Router and component coverage | Migration applied and deployed | Two-user RLS evidence and supervised journey test |
+| Structured CV builder | Yes | Component/router coverage; CV and pathway cross-student isolation in `student-toolkit.test.ts`, CI run [#62](https://github.com/Anas300113/Empower18/actions/runs/48966457123) | Migration applied and deployed; live RLS policy state not independently checked here | Compare production Supabase policies with CI schema and run supervised journey |
 | AI CV/application assistance | No | No | No | Provider, safety evaluation, limits and consent |
 | Career explorer and route comparison | Partial, source-backed | Partial | Deployed with safe fallbacks | Content owner and source review |
 | Learning catalogue and tracker | Source-backed model | Partial | Deployed with safe fallbacks | Provider verification and content owner |
@@ -33,7 +33,7 @@
 7. Email, AI and analytics are either disabled or configured with explicit consent, minimisation, provider review and incident handling.
 8. Pilot consent/participation arrangements and baseline/follow-up questions are approved by the participating organisation.
 9. Rollback, backup, incident response and support ownership are rehearsed.
-10. The organisation records acceptance of the waived disposable RLS-test evidence or supplies an approved test database for a follow-up run.
+10. Review CI run [#62](https://github.com/Anas300113/Empower18/actions/runs/48966457123): it passed the two-user RLS suite against disposable plain PostgreSQL with the test auth schema. This is not production proof; inspect Supabase Security Advisor and compare production `pg_policies` with the CI database before pilot approval.
 
 ## What this pass delivered
 
@@ -43,6 +43,6 @@ The same implementation pass added source-backed career, learning and support re
 
 ## Evidence and limitations
 
-Local verification passed `pnpm check`, `pnpm test` and `pnpm build`. The test run reported 68 passing tests across 14 test files and 11 intentionally skipped database/RLS tests because no disposable `TEST_DATABASE_URL` was configured. The production migration history, Vercel deployment metadata and live `/api/health` response were verified after deployment. No full mobile, keyboard, screen-reader or assistive-technology audit has been claimed.
+Local verification passed `pnpm check`, `pnpm test` and `pnpm build`; local database tests are skipped when `TEST_DATABASE_URL` is absent. CI run [#62](https://github.com/Anas300113/Empower18/actions/runs/48966457123), on the Phase 6 commit, completed the disposable PostgreSQL bootstrap, migrations, test-role grants and full suite: 124 passed, 0 skipped, including the two-user profile/application/task/RLS suite and CV/pathway isolation. CI uses plain PostgreSQL and a stand-in auth schema; it does not establish current production Supabase RLS settings. Run Supabase Security Advisor and compare production `pg_policies` before relying on that evidence for a pilot. No full mobile, keyboard, screen-reader or assistive-technology audit has been claimed.
 
 See [production verification](./PRODUCTION-VERIFICATION-2026-12-04.md) and the [final execution report](./FINAL-EXECUTION-REPORT-2026-12-05.md) for the complete evidence record.
