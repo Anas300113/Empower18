@@ -484,6 +484,9 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .profile-card > div:nth-child(2) p { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
 .profile-field, .profile-card > .privacy-note { grid-column: 1 / -1; }
 .profile-field .text-input { color: var(--text-secondary); }
+.profile-export { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--line); }
+.profile-export h3 { margin: 0; font-size: 16px; }
+.profile-export p { max-width: 72ch; color: var(--text-secondary); line-height: 1.55; }
 .display-settings h2 { margin: 0 0 10px; font-size: 19px; }
 .comfort-setting { min-height: 72px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .comfort-setting strong, .comfort-setting small { display: block; }

@@ -59,7 +59,9 @@ async function startServer() {
       return res.status(429).json({ error: "Too many requests. Please try again shortly." });
     next();
   });
-  app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/health", (_req, res) =>
+    res.set("Cache-Control", "no-store").json({ status: "ok" })
+  );
   app.get("/api/platform/config.js", (_req, res) => {
     res
       .set("Cache-Control", "no-store")

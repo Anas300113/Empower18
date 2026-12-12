@@ -2427,7 +2427,12 @@ function Setting({
 }
 
 function ProfileScreen() {
+  const utils = trpc.useUtils();
   const profile = trpc.profile.me.useQuery();
+  const accountExport = trpc.account.exportData.useQuery(undefined, {
+    enabled: false,
+    retry: false,
+  });
   const update = trpc.profile.update.useMutation({
     onSuccess: () => {
       profile.refetch();
@@ -2447,6 +2452,27 @@ function ProfileScreen() {
   }, [large]);
   const student = profile.data?.studentProfile;
   const routes = student?.routesOfInterest || [];
+  const downloadAccountData = async () => {
+    const result = await accountExport.refetch();
+    if (result.error || !result.data) {
+      utils.account.exportData.reset();
+      toast.error("We could not prepare your export. Please try again.");
+      return;
+    }
+    const blob = new Blob([JSON.stringify(result.data, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `empower18-account-export-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    utils.account.exportData.reset();
+    toast.success("Your account data export has been downloaded.");
+  };
   return (
     <>
       <div className="page-heading">
@@ -2506,6 +2532,13 @@ function ProfileScreen() {
             <ShieldCheck size={16} />
             Your answers are private and protected by production permissions.
           </p>
+          <div className="profile-export">
+            <h3>Your Empower18 data</h3>
+            <p>The JSON export contains application-managed profile, saved opportunity, tracker, CV, pathway, mentoring request and notification data. It excludes sign-in records, operational logs, backups and binary file contents.</p>
+            <Button variant="secondary" onClick={() => void downloadAccountData()} disabled={accountExport.isFetching}>
+              <ArrowDownToLine size={16} /> {accountExport.isFetching ? "Preparing export…" : "Download my data"}
+            </Button>
+          </div>
         </section>
         <section className="display-settings">
           <h2>Display and comfort</h2>

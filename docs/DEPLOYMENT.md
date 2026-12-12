@@ -1,0 +1,36 @@
+# Empower18 deployment notes
+
+**Status: repository guidance, not deployment verification.** The production provider, project settings, environment values, database service and deployment owner must be checked in the corresponding accounts before release.
+
+## Build and container entry point
+
+The repository's explicit container path is the root `Dockerfile`: Node.js 22, pnpm 10.18, `pnpm install --frozen-lockfile`, `pnpm build`, then `node dist/index.js`. The build places static files in `.output/public`; the Express entrypoint serves that directory. The server listens on `PORT` (default `3000`) at `0.0.0.0`. Local smoke checks of the built server returned the root shell (200), health (200 with `Cache-Control: no-store`), an empty unauthenticated `auth.me` result, and public configuration without matches for server-secret names. These checks used local placeholder configuration, not hosted credentials.
+
+The checked-in `vercel.json` contains only the schema declaration and no build/output/functions configuration. Nitro API routes and the Vercel maintenance adapters exist in source, but this file alone does not establish how the production project builds or routes requests. Confirm the actual Vercel project settings and deployment logs before treating Vercel as the supported deploy target.
+
+## Runtime configuration
+
+Configure secrets through the deployment provider's secret manager, never source control. The application requires:
+
+- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` for server authentication/authorization. The browser build also reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; only publishable credentials belong in browser assets.
+- `DATABASE_URL` for runtime PostgreSQL queries. `DATABASE_POOL_MAX`, `DATABASE_IDLE_TIMEOUT` and `DATABASE_CONNECT_TIMEOUT` are optional tuning settings; the code defaults the pool maximum to one when `VERCEL` is set and ten otherwise.
+- `PORT` may be set by the host; the server defaults to `3000`.
+- `VITE_PUBLIC_ORIGIN` is an optional build-time HTTPS origin for absolute canonical and sitemap references. If it is absent or invalid, the build intentionally omits those absolute references.
+
+Source-specific credentials and maintenance secrets are optional and must remain absent until the source or maintenance feature is explicitly approved and configured. Do not add Workopia credentials or activate a source on the basis of this document.
+
+Database migrations are an operator-controlled step using `MIGRATION_DATABASE_URL` (preferred for direct connections) or `DATABASE_URL`. Review each ordered SQL file against the target first. Do not run migrations as an implicit application startup step. In particular, migration `0024_disable_student_email_preferences.sql` has not been applied to any hosted database by this work.
+
+## Health and smoke checks
+
+`GET /api/health` returns HTTP 200 with `{"status":"ok"}` and `Cache-Control: no-store`. It is a process/route liveness response; it does not test PostgreSQL, Supabase Auth, opportunity sources, email delivery or end-user sign-in. No uptime provider or alert destination is configured by this repository.
+
+After a preview deployment, an operator should verify `/`, `/api/health`, `/api/platform/config.js`, `/api/trpc/auth.me`, a public `/app/explore` journey, and an authenticated profile/export journey with a test account. Confirm that no secret appears in the public configuration response and inspect route status/content. Existing static SPA output returns the shell for unknown routes; this is not proof of server-side SEO or true detail-page 404 behavior.
+
+## CI and release controls
+
+`.github/workflows/ci.yml` defines a disposable PostgreSQL service, applies checked-in migrations, grants test-role privileges, and runs typecheck, lint, encoding, unit/RLS tests, build, Playwright and `git diff --check` for pushes to `main` and pull requests. Actual GitHub Actions success, branch protection, required-check settings, preview deployment and rollback behavior must be confirmed in GitHub/Vercel. The project's current approved task convention permits direct commits to `main`; no branch protection change was made here.
+
+## Unverified release gates
+
+This repository does not prove current production environment values, hosting regions, database/RLS state, backup recovery, uptime alert delivery, source permissions, error-monitoring configuration, deployment ownership or operational response coverage. Record a named owner and dated evidence for each before a pilot. A local build or a healthy liveness endpoint alone is not production readiness.

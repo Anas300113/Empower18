@@ -7,6 +7,7 @@ import { opportunitiesRouter } from "./routers/opportunities";
 import { adminRouter } from "./routers/admin";
 import { applicationsRouter } from "./routers/applications";
 import { cvRouter } from "./routers/cv";
+import { accountRouter } from "./routers/account";
 import {
   mentoringRouter,
   notificationsRouter,
@@ -30,6 +31,7 @@ export const appRouter = router({
   opportunities: opportunitiesRouter,
   applications: applicationsRouter,
   cv: cvRouter,
+  account: accountRouter,
   resources: resourcesRouter,
   notifications: notificationsRouter,
   mentoring: mentoringRouter,
