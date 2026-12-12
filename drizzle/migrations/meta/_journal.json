@@ -169,6 +169,13 @@
       "when": 1796481883730,
       "tag": "0023_source_url_authenticity_allowlists",
       "breakpoints": false
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797033600000,
+      "tag": "0024_disable_student_email_preferences",
+      "breakpoints": false
     }
   ]
 }

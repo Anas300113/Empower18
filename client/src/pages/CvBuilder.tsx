@@ -22,6 +22,7 @@ import {
   type CvEntry,
   type CvTemplate,
 } from "@shared/cv";
+import { getCvFeedback } from "@shared/cv-feedback";
 
 const emptyId = "00000000-0000-4000-8000-000000000000";
 
@@ -887,6 +888,21 @@ export default function CvBuilder() {
                 }
                 placeholder="e.g. Photography"
               />
+              <section className="cv-editor-section" aria-labelledby="cv-feedback-title">
+                <div className="cv-section-heading">
+                  <div>
+                    <h2 id="cv-feedback-title">CV checklist</h2>
+                    <p>Simple prompts based on the sections in this document. No AI or external review is used.</p>
+                  </div>
+                </div>
+                <ul className="cv-feedback-list">
+                  {getCvFeedback(content).map(item => (
+                    <li key={item.id}>
+                      <strong>{item.tone === "consider" ? "Consider" : "Helpful prompt"}:</strong> {item.message}
+                    </li>
+                  ))}
+                </ul>
+              </section>
               <div className="cv-danger-zone">
                 <div>
                   <strong>Delete this CV</strong>

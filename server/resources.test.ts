@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { mentoringRouter, resourcesRouter } from "./routers/resources";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mentoringRouter, notificationsRouter, resourcesRouter } from "./routers/resources";
 import { makeContext } from "./_tests/helpers/context";
 import { ADMIN_USER, STUDENT_A } from "./_tests/helpers/fixtures";
 
@@ -8,15 +8,20 @@ const mocks = vi.hoisted(() => ({
   listMentoringRequests: vi.fn(),
   reviewMentoringRequest: vi.fn(),
   createResource: vi.fn(),
+  getNotificationPreferences: vi.fn(),
   listAllResources: vi.fn(),
   listPublishedResources: vi.fn(),
   listPathwayPlans: vi.fn(),
   updateResource: vi.fn(),
+  updateNotificationPreferences: vi.fn(),
   upsertPathwayPlan: vi.fn(),
 }));
 
 vi.mock("./db/mentoring", () => mocks);
 vi.mock("./db/resources", () => mocks);
+vi.mock("./db/notifications", () => mocks);
+
+beforeEach(() => vi.clearAllMocks());
 
 describe("governed resources and mentoring", () => {
   it("creates a staff-mediated request for the authenticated student", async () => {
@@ -66,5 +71,20 @@ describe("governed resources and mentoring", () => {
     expect(mocks.createResource).toHaveBeenCalledWith(
       expect.objectContaining({ reviewedBy: ADMIN_USER.id, isPublished: true })
     );
+  });
+
+  it("rejects attempts to enable email and only stores false for the signed-in student", async () => {
+    const caller = notificationsRouter.createCaller(makeContext(STUDENT_A));
+    await expect(caller.updatePreferences({ emailEnabled: true } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.updateNotificationPreferences).not.toHaveBeenCalled();
+    mocks.updateNotificationPreferences.mockResolvedValue({ emailEnabled: false });
+    await caller.updatePreferences({ emailEnabled: false });
+    expect(mocks.updateNotificationPreferences).toHaveBeenCalledWith(STUDENT_A.id, { emailEnabled: false });
+  });
+
+  it("requires authentication to change notification preferences", async () => {
+    const caller = notificationsRouter.createCaller(makeContext(null));
+    await expect(caller.updatePreferences({ deadlineReminders: false })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(mocks.updateNotificationPreferences).not.toHaveBeenCalled();
   });
 });

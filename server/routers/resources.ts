@@ -101,7 +101,7 @@ export const notificationsRouter = router({
   updatePreferences: studentProcedure
     .input(
       z.object({
-        emailEnabled: z.boolean().optional(),
+        emailEnabled: z.literal(false).optional(),
         inAppEnabled: z.boolean().optional(),
         deadlineReminders: z.boolean().optional(),
         newOpportunities: z.boolean().optional(),

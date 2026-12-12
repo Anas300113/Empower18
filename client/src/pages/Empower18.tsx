@@ -30,6 +30,7 @@ import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { signIn, signUp } from "@/_core/auth";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { getUpcomingDeadlines } from "@shared/upcoming-deadlines";
 import { toast } from "sonner";
 import { useLocation, useSearchParams } from "wouter";
 import { formatDeadlineCountdown, isDeadlineUrgent } from "@shared/deadlines";
@@ -2304,6 +2305,7 @@ function MentorsScreen() {
 function AlertsScreen() {
   const notifications = trpc.notifications.list.useQuery();
   const preferences = trpc.notifications.preferences.useQuery();
+  const applications = trpc.applications.list.useQuery();
   const utils = trpc.useUtils();
   const update = trpc.notifications.updatePreferences.useMutation({
     onSuccess: () => {
@@ -2313,6 +2315,13 @@ function AlertsScreen() {
     onError: error => toast.error(error.message),
   });
   const prefs = preferences.data;
+  const upcoming = getUpcomingDeadlines(
+    (applications.data ?? []).map(item => ({
+      id: item.opportunity.id,
+      title: item.opportunity.title,
+      deadline: item.opportunity.applicationDeadlineAt,
+    }))
+  );
   return (
     <>
       <div className="page-heading">
@@ -2320,6 +2329,34 @@ function AlertsScreen() {
         <p>Choose how Empower18 keeps you up to date.</p>
       </div>
       <div className="alerts-layout">
+        <section className="alerts-list">
+          <h2>Upcoming tracker deadlines</h2>
+          {preferences.isLoading ? (
+            <p role="status" aria-busy="true">Checking your saved reminder settings…</p>
+          ) : preferences.isError ? (
+            <div role="alert">We could not load your reminder settings. <button type="button" onClick={() => void preferences.refetch()}>Retry</button></div>
+          ) : !prefs?.inAppEnabled || !prefs?.deadlineReminders ? (
+            <p>In-app deadline reminders are turned off in your settings.</p>
+          ) : applications.isLoading ? (
+            <p role="status" aria-busy="true">Loading your tracked deadlines…</p>
+          ) : applications.isError ? (
+            <div role="alert">We could not load tracked deadlines. Try again. <button type="button" onClick={() => void applications.refetch()}>Retry</button></div>
+          ) : upcoming.length ? (
+            upcoming.map(item => (
+              <article className="alert-row" key={`deadline-${item.id}`}>
+                <div className="alert-icon"><Bell size={17} /></div>
+                <div>
+                  <strong>{item.title}</strong>
+                  <span>Application closes {formatOpportunityDate(item.deadline!)}</span>
+                </div>
+                <button className="countdown-tag" type="button" onClick={() => window.location.assign(`/app/opening/${item.id}`)}>View</button>
+              </article>
+            ))
+          ) : (
+            <p>No tracked opportunity deadlines are coming up in the next 30 days.</p>
+          )}
+          <p className="data-note">These reminders are calculated from your saved tracker and do not send email or push messages.</p>
+        </section>
         <section className="alerts-list">
           <h2>Recent notifications</h2>
           {notifications.isLoading && <p>Loading notifications…</p>}
@@ -2343,11 +2380,10 @@ function AlertsScreen() {
         </section>
         <section className="alert-settings">
           <h2>Your settings</h2>
-          <Setting
-            checked={Boolean(prefs?.emailEnabled)}
-            label="Email updates"
-            onChange={value => update.mutate({ emailEnabled: value })}
-          />
+          <label className="setting-row setting-row-disabled">
+            <span>Email updates <small>Unavailable pending approval</small></span>
+            <input type="checkbox" checked={false} disabled aria-label="Email updates unavailable" readOnly />
+          </label>
           <Setting
             checked={Boolean(prefs?.inAppEnabled)}
             label="Programme reminders"
