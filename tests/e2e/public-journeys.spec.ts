@@ -25,6 +25,38 @@ test.describe("public student journeys", () => {
     await expect(page).toHaveURL(/\/app\/explore$/);
   });
 
+  test("landing route tiles open Explore with supported filters", async ({
+    page,
+  }) => {
+    const tiles = [
+      ["Apprenticeships", "route", "Apprenticeship"],
+      ["University", "route", "University"],
+      ["Internships", "type", "internship"],
+      ["Jobs", "route", "Employment"],
+      ["Graduate roles", "q", "graduate"],
+    ] as const;
+
+    for (const [label, key, value] of tiles) {
+      await page.goto("/");
+      await page.getByRole("button", { name: new RegExp(label, "i") }).click();
+      await expect(page).toHaveURL(/\/app\/explore\?/);
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get(key))
+        .toBe(value);
+    }
+  });
+
+  test("unsupported letter and UCAS paths show not-found instead of placeholders", async ({
+    page,
+  }) => {
+    for (const path of ["/app/letter", "/app/ucas"]) {
+      await page.goto(path);
+      await expect(
+        page.getByRole("heading", { name: "Page not found" })
+      ).toBeVisible();
+    }
+  });
+
   test("public explore route renders an empty or live catalogue state", async ({
     page,
   }) => {

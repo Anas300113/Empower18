@@ -27,7 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
-import { signIn, signUp } from "@/_core/auth";
+import { signIn } from "@/_core/auth";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { getUpcomingDeadlines } from "@shared/upcoming-deadlines";
@@ -239,11 +239,41 @@ function Welcome() {
     staleTime: 60_000,
   });
   const routes = [
-    ["Apprenticeships", "Training and paid work", "pink", "A"],
-    ["University", "Explore study routes", "lilac", "U"],
-    ["Internships", "Explore work experience", "peach", "I"],
-    ["Jobs", "Explore local opportunities", "mint", "J"],
-    ["Graduate roles", "Explore early-career roles", "pink", "G"],
+    {
+      title: "Apprenticeships",
+      description: "Training and paid work",
+      color: "pink",
+      letter: "A",
+      filter: { route: "Apprenticeship" },
+    },
+    {
+      title: "University",
+      description: "Explore study routes",
+      color: "lilac",
+      letter: "U",
+      filter: { route: "University" },
+    },
+    {
+      title: "Internships",
+      description: "Explore work experience",
+      color: "peach",
+      letter: "I",
+      filter: { type: "internship" },
+    },
+    {
+      title: "Jobs",
+      description: "Explore local opportunities",
+      color: "mint",
+      letter: "J",
+      filter: { route: "Employment" },
+    },
+    {
+      title: "Graduate roles",
+      description: "Explore early-career roles",
+      color: "pink",
+      letter: "G",
+      filter: { route: "Employment", q: "graduate" },
+    },
   ];
   return (
     <main className="welcome-page">
@@ -309,11 +339,15 @@ function Welcome() {
           <div className="showcase-heading">
             <span>Browse opportunity types</span>
           </div>
-          {routes.map(([title, description, color, letter]) => (
+          {routes.map(({ title, description, color, letter, filter }) => (
             <button
               key={title}
               className={`route-tile tile-${color}`}
-              onClick={() => navigate("/app/explore")}
+              onClick={() =>
+                navigate(
+                  `/app/explore?${new URLSearchParams(Object.entries(filter)).toString()}`
+                )
+              }
             >
               <span className="route-letter">{letter}</span>
               <span>
@@ -447,451 +481,6 @@ function Welcome() {
         <span>Browse published opportunities without signing in.</span>
         <a href="/app/guides">Explore work experience guides</a>
       </footer>
-    </main>
-  );
-}
-
-const yearGroups = [
-  "Year 9",
-  "Year 10",
-  "Year 11",
-  "Year 12",
-  "Year 13",
-  "Pre-university",
-  "University",
-  "Post-university",
-];
-const interests = [
-  "Apprenticeships",
-  "University",
-  "Internships",
-  "Jobs",
-  "Not sure yet",
-];
-const situations = [
-  "In Year 12",
-  "In Year 13, waiting on results",
-  "Left school",
-  "Other",
-];
-const skills = [
-  "Maths",
-  "Design",
-  "Helping people",
-  "Making things",
-  "Writing",
-  "Technology",
-  "Working outdoors",
-  "Problem solving",
-];
-
-function Onboarding() {
-  const [, navigate] = useLocation();
-  const [answers, setAnswers] = useStored("e18-onboarding-v2", {
-    name: "",
-    age: "",
-    yearGroup: "",
-    school: "",
-    interest: "",
-    situation: "",
-    skills: [] as string[],
-    dream: "",
-    postcode: "",
-    travel: "10 miles",
-  });
-  const [step, setStep] = useState(1);
-  const [error, setError] = useState("");
-  const [signupFeedback, setSignupFeedback] = useState("");
-  const [signupEmail, setSignupEmail] = useState("");
-  const [signupPassword, setSignupPassword] = useState("");
-  const heading = [
-    "",
-    "Tell us about yourself",
-    "Where do you study?",
-    "What are you most interested in?",
-    "Where are you right now?",
-    "What do you enjoy?",
-    "Where can you travel?",
-    "Create your account",
-  ];
-  const helper = [
-    "",
-    "Add your name and age to personalise this sample plan.",
-    "Choose a year group from Year 9 through post-university, and add your school name.",
-    "Pick one to start. You can explore the others at any time.",
-    "This helps us show the right dates and next steps.",
-    "Choose up to three. You can add a dream job too.",
-    "So we only show roles you can reach.",
-    "Your plan is ready. Your details are sent securely to Empower18 authentication and saved only when you submit them.",
-  ];
-  const options = step === 3 ? interests : step === 4 ? situations : [];
-  const canContinue =
-    step === 1
-      ? !!answers.name.trim() &&
-        Number.isInteger(Number(answers.age)) &&
-        Number(answers.age) >= 10 &&
-        Number(answers.age) <= 100
-      : step === 2
-        ? !!answers.yearGroup && !!answers.school.trim()
-        : step === 3
-          ? !!answers.interest
-          : step === 4
-            ? !!answers.situation
-            : step === 6
-              ? !!answers.postcode && !!answers.travel
-              : true;
-  const choose = (value: string) => {
-    if (step === 3) setAnswers({ ...answers, interest: value });
-    if (step === 4) setAnswers({ ...answers, situation: value });
-    setError("");
-  };
-  const proceed = () => {
-    if (step < 7 && !canContinue) {
-      setError(
-        step === 1
-          ? "Enter your name and age to continue."
-          : step === 2
-            ? "Choose your year group and add your school name to continue."
-            : step === 6
-              ? "Add a postcode district and travel distance to continue."
-              : "Choose an option or skip for now."
-      );
-      return;
-    }
-    if (step < 7) {
-      setStep(step + 1);
-      setError("");
-      return;
-    }
-    navigate("/app");
-  };
-  const skip = () => {
-    setError("");
-    if (step < 6) setStep(step + 1);
-    else if (step === 6) setStep(7);
-  };
-  const handleMockSignup = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSignupFeedback("");
-    const redirectTo = `${window.location.origin}/verify-email?next=${encodeURIComponent("/onboarding")}`;
-    const result = await signUp(signupEmail, signupPassword, {
-      name: answers.name,
-      redirectTo,
-    });
-    if (!result.ok) {
-      setSignupFeedback(result.error.message);
-      return;
-    }
-    setSignupFeedback(
-      result.data.session
-        ? "Account created. Your plan is ready."
-        : "Account created. Check your email to verify your account."
-    );
-    window.setTimeout(() => navigate("/verify-email?next=/onboarding"), 700);
-  };
-  return (
-    <main className="onboarding-page">
-      <header className="onboard-top">
-        <a className="brand-lockup" href="/">
-          <BearMark small />
-          <span>Empower18</span>
-        </a>
-        <button className="text-button" onClick={() => navigate("/")}>
-          Back to home
-        </button>
-      </header>
-      <div className="onboarding-card">
-        <div className="progress-caption">
-          <span>Step {step} of 7</span>
-          <span>{step < 7 ? "Quick setup" : "One last step"}</span>
-        </div>
-        <div className="setup-progress" aria-label={`Step ${step} of 7`}>
-          {[1, 2, 3, 4, 5, 6, 7].map(item => (
-            <span
-              key={item}
-              className={
-                item < step ? "done" : item === step ? "current" : "todo"
-              }
-            />
-          ))}
-        </div>
-        <h1>{heading[step]}</h1>
-        <p className="onboard-helper">{helper[step]}</p>
-        {step === 1 && (
-          <div className="onboard-profile-fields">
-            <label className="field-label" htmlFor="onboard-name">
-              Name
-              <input
-                id="onboard-name"
-                className="text-input"
-                autoComplete="given-name"
-                placeholder="Your name"
-                value={answers.name}
-                onChange={event => {
-                  setAnswers({ ...answers, name: event.target.value });
-                  setError("");
-                }}
-              />
-            </label>
-            <label className="field-label" htmlFor="onboard-age">
-              Age
-              <input
-                id="onboard-age"
-                className="text-input"
-                type="number"
-                min="10"
-                max="100"
-                step="1"
-                inputMode="numeric"
-                placeholder="Your age"
-                value={answers.age}
-                onChange={event => {
-                  setAnswers({ ...answers, age: event.target.value });
-                  setError("");
-                }}
-              />
-            </label>
-          </div>
-        )}
-        {step === 2 && (
-          <div className="skill-step">
-            <label className="field-label" htmlFor="onboard-year">
-              Year group
-            </label>
-            <select
-              id="onboard-year"
-              className="text-input"
-              value={answers.yearGroup}
-              onChange={event => {
-                setAnswers({ ...answers, yearGroup: event.target.value });
-                setError("");
-              }}
-            >
-              <option value="">Choose your year group</option>
-              {yearGroups.map(year => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-            <label className="field-label" htmlFor="onboard-school">
-              School name
-            </label>
-            <input
-              id="onboard-school"
-              className="text-input"
-              autoComplete="organization"
-              placeholder="Your school or institution"
-              value={answers.school}
-              onChange={event => {
-                setAnswers({ ...answers, school: event.target.value });
-                setError("");
-              }}
-            />
-          </div>
-        )}
-        {(step === 3 || step === 4) && (
-          <div
-            className="selection-list"
-            role="radiogroup"
-            aria-label={heading[step]}
-          >
-            {options.map(item => (
-              <button
-                key={item}
-                type="button"
-                role="radio"
-                aria-checked={
-                  (step === 3 ? answers.interest : answers.situation) === item
-                }
-                className={`selection-card ${(step === 3 ? answers.interest : answers.situation) === item ? "selected" : ""}`}
-                onClick={() => choose(item)}
-              >
-                <span className="radio-dot" />
-                {item}
-              </button>
-            ))}
-          </div>
-        )}
-        {step === 5 && (
-          <div className="skill-step">
-            <div
-              className="chip-cloud"
-              aria-label="Choose up to three subjects or skills"
-            >
-              {skills.map(skill => {
-                const selected = answers.skills.includes(skill);
-                return (
-                  <button
-                    key={skill}
-                    type="button"
-                    className={`filter-chip ${selected ? "is-selected" : ""}`}
-                    aria-pressed={selected}
-                    onClick={() =>
-                      setAnswers({
-                        ...answers,
-                        skills: selected
-                          ? answers.skills.filter(x => x !== skill)
-                          : answers.skills.length < 3
-                            ? [...answers.skills, skill]
-                            : answers.skills,
-                      })
-                    }
-                  >
-                    {selected && <Check size={15} />}
-                    {skill}
-                  </button>
-                );
-              })}
-            </div>
-            <label className="field-label" htmlFor="dream">
-              Dream job (optional)
-            </label>
-            <input
-              id="dream"
-              className="text-input"
-              placeholder="e.g. engineer, designer, nurse"
-              value={answers.dream}
-              onChange={event =>
-                setAnswers({ ...answers, dream: event.target.value })
-              }
-            />
-          </div>
-        )}
-        {step === 6 && (
-          <div className="location-step">
-            <label className="field-label" htmlFor="postcode">
-              Postcode district
-            </label>
-            <input
-              id="postcode"
-              className="text-input"
-              placeholder="For example, CV32"
-              value={answers.postcode}
-              onChange={event =>
-                setAnswers({
-                  ...answers,
-                  postcode: event.target.value.toUpperCase().slice(0, 4),
-                })
-              }
-            />
-            <span className="field-help">
-              We only store the district, not your full address.
-            </span>
-            <fieldset className="travel-options">
-              <legend>How far can you travel?</legend>
-              {[
-                "5 miles",
-                "10 miles",
-                "20 miles",
-                "Anywhere in Warwickshire",
-              ].map(distance => (
-                <label key={distance}>
-                  <input
-                    type="radio"
-                    name="travel"
-                    checked={answers.travel === distance}
-                    onChange={() =>
-                      setAnswers({ ...answers, travel: distance })
-                    }
-                  />
-                  {distance}
-                </label>
-              ))}
-            </fieldset>
-          </div>
-        )}
-        {step === 7 && (
-          <div className="mock-signup">
-            <div className="mock-preview-note">
-              <ShieldCheck size={18} />
-              <span>
-                <strong>Secure account creation.</strong> Your details are sent
-                to Empower18 authentication.
-              </span>
-            </div>
-            <form className="mock-auth-form" onSubmit={handleMockSignup}>
-              <label className="field-label" htmlFor="signup-email">
-                Email address
-              </label>
-              <input
-                id="signup-email"
-                className="text-input"
-                type="email"
-                placeholder="you@example.com"
-                value={signupEmail}
-                onChange={event => setSignupEmail(event.target.value)}
-                autoComplete="email"
-                required
-              />
-              <label className="field-label" htmlFor="signup-password">
-                Create a password
-              </label>
-              <input
-                id="signup-password"
-                className="text-input"
-                type="password"
-                autoComplete="new-password"
-                placeholder="Choose a secure password"
-                value={signupPassword}
-                onChange={event => setSignupPassword(event.target.value)}
-                required
-              />
-              <Button className="full-width" type="submit">
-                Create account <ArrowRight size={17} />
-              </Button>
-            </form>
-            {signupFeedback && (
-              <p className="mock-feedback" role="status">
-                {signupFeedback}
-              </p>
-            )}
-            <p className="mock-signin-prompt">
-              Already have an account?{" "}
-              <button
-                type="button"
-                className="inline-link"
-                onClick={() => navigate("/signin")}
-              >
-                Sign in
-              </button>
-            </p>
-            <button
-              className="text-button account-skip"
-              onClick={() => navigate("/app/explore")}
-            >
-              Browse without signing up
-            </button>
-          </div>
-        )}
-        {error && (
-          <p className="form-error" role="alert">
-            <span />
-            {error}
-          </p>
-        )}
-        {step < 7 && (
-          <div className="onboard-actions">
-            <Button
-              variant="secondary"
-              onClick={() => (step === 1 ? navigate("/") : setStep(step - 1))}
-            >
-              <ArrowLeft size={16} /> Back
-            </Button>
-            <div>
-              <button className="text-button" onClick={skip}>
-                Skip for now
-              </button>
-              <Button onClick={proceed}>
-                Continue <ArrowRight size={16} />
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-      <p className="onboard-footnote">
-        Preview experience · Your onboarding answers stay in this browser
-      </p>
     </main>
   );
 }
@@ -2090,62 +1679,6 @@ function TrackerScreen({
   );
 }
 
-function LetterScreen() {
-  return (
-    <>
-      <div className="page-heading">
-        <h1>Cover letter</h1>
-        <p>
-          This visual workspace is ready for a connected cover-letter record.
-        </p>
-      </div>
-      <div className="empty-state">
-        <span className="empty-icon">
-          <Bookmark size={24} />
-        </span>
-        <h2>Cover-letter persistence is not available</h2>
-        <p>
-          There is no production cover-letter procedure in the current backend,
-          so no draft is saved or presented here.
-        </p>
-        <Button
-          variant="secondary"
-          onClick={() => window.location.assign("/app/cv")}
-        >
-          Use your CV instead <ArrowRight size={16} />
-        </Button>
-      </div>
-    </>
-  );
-}
-
-function UCASScreen() {
-  return (
-    <>
-      <div className="page-heading">
-        <h1>UCAS personal statement</h1>
-        <p>Keep your application work in a supported, truthful workspace.</p>
-      </div>
-      <div className="empty-state">
-        <span className="empty-icon">
-          <Bookmark size={24} />
-        </span>
-        <h2>UCAS persistence is not available</h2>
-        <p>
-          The production backend does not currently provide a UCAS statement
-          procedure. No sample answers are shown.
-        </p>
-        <Button
-          variant="secondary"
-          onClick={() => window.location.assign("/app/explore")}
-        >
-          Explore opportunities <ArrowRight size={16} />
-        </Button>
-      </div>
-    </>
-  );
-}
-
 function GuidesScreen({ navigate }: { navigate: (path: string) => void }) {
   const resources = trpc.resources.list.useQuery({ kind: "career" });
   return (
@@ -2176,7 +1709,7 @@ function GuidesScreen({ navigate }: { navigate: (path: string) => void }) {
         />
       )}
       <div className="guide-grid">
-        {(resources.data || []).map((resource: any) => (
+        {(resources.data || []).map(resource => (
           <article className="guide-card pastel-lilac" key={resource.id}>
             <span className="guide-category">
               {resource.organisation || resource.kind}
@@ -2363,7 +1896,7 @@ function AlertsScreen() {
           {!notifications.isLoading && !notifications.data?.length && (
             <p>No notifications yet.</p>
           )}
-          {notifications.data?.map((item: any) => (
+          {notifications.data?.map(item => (
             <article className="alert-row" key={item.id}>
               <div className="alert-icon">
                 <Bell size={17} />
@@ -2646,7 +2179,7 @@ function Dashboard({ section }: { section: string }) {
           aria-label="Open alerts"
         >
           <Bell size={19} />
-          {Boolean(notifications.data?.some((item: any) => !item.isRead)) && (
+          {Boolean(notifications.data?.some(item => !item.isRead)) && (
             <span className="alert-dot" />
           )}
         </button>
@@ -2693,7 +2226,7 @@ function WorkspacePage({
     onSuccess: () => utils.opportunities.savedList.invalidate(),
     onError: error => toast.error(error.message),
   });
-  const savedIds = (saved.data || []).map((item: any) => item.opportunityId);
+  const savedIds = (saved.data || []).map(item => item.opportunityId);
   const toggleSave = (id: string) => {
     const current = savedIds.includes(id);
     (current ? unsave : save).mutate({ opportunityId: id });
@@ -2729,8 +2262,6 @@ function WorkspacePage({
   else if (section === "tracker")
     content = <TrackerScreen navigate={navigate} />;
   else if (section === "cv") content = <CvBuilderWorkspace />;
-  else if (section === "letter") content = <LetterScreen />;
-  else if (section === "ucas") content = <UCASScreen />;
   else if (section === "guides") content = <GuidesScreen navigate={navigate} />;
   else if (section === "mentors") content = <MentorsScreen />;
   else if (section === "alerts") content = <AlertsScreen />;
@@ -2799,12 +2330,6 @@ export default function Empower18() {
     return (
       <>
         <Welcome />
-      </>
-    );
-  if (path === "/start")
-    return (
-      <>
-        <Onboarding />
       </>
     );
   if (path === "/signin")

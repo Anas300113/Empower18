@@ -2,6 +2,8 @@
 
 **Review date:** 4 December 2026
 
+**Current-state update:** 13 December 2026. Written permission to republish Workopia listings remains unconfirmed. The unreferenced snapshot at `data/sources/workopia/listings.json` was removed from the current repository tree. No history rewrite was performed, so earlier public commits may still contain the listing content. Workopia remains disabled; the permission request and audit evidence are retained. This update does not grant or imply republication rights.
+
 This implementation pass did not copy source files from an external repository. The CV builder was implemented as new Empower18 code using the project’s existing React, TypeScript, Lucide, CSS, tRPC and Drizzle patterns. No new external runtime dependency was added.
 
 ## Upstream repositories reviewed

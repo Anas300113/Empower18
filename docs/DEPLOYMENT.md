@@ -4,9 +4,11 @@
 
 ## Build and container entry point
 
-The repository's explicit container path is the root `Dockerfile`: Node.js 22, pnpm 10.18, `pnpm install --frozen-lockfile`, `pnpm build`, then `node dist/index.js`. The build places static files in `.output/public`; the Express entrypoint serves that directory. The server listens on `PORT` (default `3000`) at `0.0.0.0`. Local smoke checks of the built server returned the root shell (200), health (200 with `Cache-Control: no-store`), an empty unauthenticated `auth.me` result, and public configuration without matches for server-secret names. These checks used local placeholder configuration, not hosted credentials.
+The repository's explicit container path is the root `Dockerfile`: Node.js 22, pnpm 10.18, `pnpm install --frozen-lockfile`, `pnpm build`, then `node dist/index.js`. CI currently uses Node.js 24. Vitest 5 requires Node.js 22.12 or later; both checked-in build paths meet that minimum, but they use different Node major versions. Align these versions only after the deployment owner chooses the supported production runtime and the container has been smoke-tested. The build places static files in `.output/public`; the Express entrypoint serves that directory. The server listens on `PORT` (default `3000`) at `0.0.0.0`. Local smoke checks of the built server returned the root shell (200), health (200 with `Cache-Control: no-store`), an empty unauthenticated `auth.me` result, and public configuration without matches for server-secret names. These checks used local placeholder configuration, not hosted credentials.
 
 The checked-in `vercel.json` contains only the schema declaration and no build/output/functions configuration. Nitro API routes and the Vercel maintenance adapters exist in source, but this file alone does not establish how the production project builds or routes requests. Confirm the actual Vercel project settings and deployment logs before treating Vercel as the supported deploy target.
+
+`app.config.ts` contains a Manus CDN logo URL and has no import or reference from the application source. It appears to be project-tooling metadata rather than an app runtime asset. The student-facing interface uses local Empower18 branding; the CDN URL was not changed because its tooling ownership is not established here.
 
 ## Runtime configuration
 

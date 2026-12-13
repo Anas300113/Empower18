@@ -1,33 +1,53 @@
 # Empower18
 
-Empower18 is a Warwickshire-focused platform for young people aged 16–18 to discover opportunities, compare post-18 routes, prepare applications and take a practical next step. The product represents university, apprenticeships, T Levels, further education, vocational routes, direct employment and entrepreneurship without assuming that one route is right for everyone.
+[![CI](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml)
 
-The current application includes Supabase Auth, PostgreSQL through Drizzle, Express/tRPC procedures, source-aware opportunity ingestion and publication controls, saved opportunities, a private application tracker, onboarding persistence, admin audit workflows and a structured private CV builder at `/tools/cv`.
+Empower18 is a Warwickshire-focused platform for young people aged 16–18 to discover opportunities, compare post-18 routes, prepare applications and take a practical next step. It represents university, apprenticeships, T Levels, further education, vocational routes, direct employment and entrepreneurship without assuming that one route is right for everyone.
+
+The student workspace is under `/app/*`. The current application includes Supabase Auth, PostgreSQL through Drizzle, Express/tRPC procedures, source-aware opportunity ingestion and publication controls, saved opportunities, a private application tracker, authenticated onboarding, admin audit workflows and a structured private CV builder at `/app/cv`.
+
+## Run locally
+
+1. Install Node.js 22 or later and pnpm 10.18 or later.
+2. Install dependencies with `pnpm install --frozen-lockfile`.
+3. Copy `.env.example` to `.env` and supply values for a development database and Supabase project. Do not use production secrets for local tests. Keep `SUPABASE_SECRET_KEY`, database credentials and connector credentials server-side; only the `VITE_` publishable settings are bundled for the browser.
+4. Apply migrations to a development database with `pnpm db:migrate` after checking `MIGRATION_DATABASE_URL`.
+5. Start the app with `pnpm dev` and open `http://localhost:3000`.
+
+The checked-in environment file contains placeholders. It is not a working credential set. Do not point migrations, RLS tests or local development at production.
 
 ## Development commands
 
-- `pnpm install --frozen-lockfile`: install the locked dependencies.
-- `pnpm dev`: run the Express/tRPC development server; honors `PORT` (default 3000).
-- `pnpm build`: build the client and production server bundle.
+- `pnpm check`: TypeScript validation.
+- `pnpm test`: Vitest application and shared tests.
+- `pnpm build`: production client/server build and public SEO asset staging.
+- `pnpm lint`: ESLint.
+- `pnpm check:encoding`: UTF-8 and mojibake scan.
+- `pnpm test:e2e`: Playwright browser journeys; Chromium must be installed.
+- `pnpm test:rls:bootstrap`, `pnpm db:migrate`, and `pnpm test:rls:grant`: prepare an explicitly disposable PostgreSQL database for RLS tests.
 - `pnpm start`: serve the production bundle.
-- `pnpm check`: run TypeScript without emitting files.
-- `pnpm test`: run Vitest application tests.
-- `pnpm db:migrate`: apply checked-in migrations to the configured migration database.
-- `pnpm db:push`: generate and apply Drizzle changes; review generated SQL before use.
 
-## Configuration and safety
+CI runs the typecheck, lint, encoding check, Vitest suite, production build, disposable-Postgres/RLS tests and Playwright journeys. Passing CI does not verify production Supabase policies, source permissions, deployment configuration or monitoring.
 
-Runtime access uses `DATABASE_URL`; migrations can use a separate `MIGRATION_DATABASE_URL`. Supabase Auth uses server-only `SUPABASE_SECRET_KEY` and browser-safe `VITE_SUPABASE_URL`/`VITE_SUPABASE_PUBLISHABLE_KEY`. Opportunity connectors resolve credentials on the server. Never put production secrets in the repository or browser bundle.
+## Data and safety
 
-The `0016_cv_documents.sql` migration adds private structured CV documents and an `auth.uid() = user_id` RLS policy. Apply and test it against a disposable database before applying it to production. RLS tests only run when `TEST_DATABASE_URL` points to a disposable database; never point them at production.
+Published opportunities must retain a source, official URL, verification evidence, eligibility data and review information. The app does not submit applications for students. Workopia has no confirmed republication permission and is disabled pending written evidence; its old listing snapshot has been removed from the current tree, but remains in prior public Git history. No third-party source should be enabled without explicit permission and operator approval. GOV.UK credentials and current source terms also require confirmation before activation.
 
-Published opportunities must retain a source, official URL, verification evidence, eligibility data and review information. The application does not submit applications for students. Mentoring, email, AI assistance, impact measurement and pilot deployment remain gated by additional technical, organisational and safeguarding approval.
+The live catalogue count and hosted database state are environment-dependent. Do not represent an empty or unverified catalogue as populated. Mentoring, email, AI assistance, analytics and pilot deployment remain gated by technical, organisational and safeguarding approval.
+
+## Known limits
+
+The app currently sends a client-rendered shell for public pages. Route-specific metadata is set after JavaScript runs, and unknown routes may receive the SPA shell with HTTP 200. Server rendering or static prerendering and true route-level 404 responses are not implemented. Display preferences remain browser-local. Account export exists; account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+
+The package manifest declares MIT, but the repository has no `LICENSE` file. The repository owner must confirm licensing intent before a legal license file or alternative package setting is chosen. Branch protection, required checks, production monitoring and hosting settings are external account configuration and have not been changed or verified by this repository work.
 
 ## Documentation
 
-- [`docs/EMPOWER18-BASELINE-AUDIT.md`](docs/EMPOWER18-BASELINE-AUDIT.md): current feature truth and risks.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system boundaries and the CV vertical slice.
+- [`docs/ENGINEERING-PLAN.md`](docs/ENGINEERING-PLAN.md): implementation evidence and remaining plan.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system boundaries and data flows.
 - [`docs/SAFEGUARDING-AND-PRIVACY.md`](docs/SAFEGUARDING-AND-PRIVACY.md): technical safeguards and review questions.
 - [`docs/PILOT-READINESS.md`](docs/PILOT-READINESS.md): pilot gates and external blockers.
-- [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md): upstream research, licenses and reuse decisions.
-- [`TODO.md`](TODO.md): prioritised remaining delivery work.
+- [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md): upstream research, licensing and reuse record.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): checked-in deployment paths and unknown hosted settings.
+- [`docs/archive/README.md`](docs/archive/README.md): index of superseded dated reports.
+- [`TODO.md`](TODO.md): current prioritized backlog.

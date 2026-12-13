@@ -228,7 +228,6 @@ export default defineConfig({
           trpc: ["@trpc/client", "@trpc/react-query"],
           query: ["@tanstack/react-query"],
           ui: ["lucide-react", "sonner", "clsx", "tailwind-merge"],
-          charts: ["recharts"],
           motion: ["framer-motion"],
         },
       },

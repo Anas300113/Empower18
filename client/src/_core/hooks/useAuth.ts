@@ -1,76 +1,120 @@
-import { onAuthStateChange, getSession, signOut as supabaseSignOut, type Session, type User } from "@/_core/auth";
+import { signOut as supabaseSignOut, type User } from "@/_core/auth";
+import {
+  getAuthSessionSnapshot,
+  refreshAuthSession,
+  setAuthSession,
+  subscribeAuthSession,
+} from "@/_core/authSessionStore";
 import { trpc } from "@/lib/trpc";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  createElement,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 type UseAuthOptions = {
   redirectOnUnauthenticated?: boolean;
   redirectPath?: string;
 };
 
-export function useAuth(options?: UseAuthOptions) {
-  const { redirectOnUnauthenticated = false, redirectPath } = options ?? {};
-  const utils = trpc.useUtils();
+type AuthContextValue = {
+  user: User | null;
+  session: ReturnType<typeof getAuthSessionSnapshot>["session"];
+  loading: boolean;
+  isAuthenticated: boolean;
+  roles: string[];
+  profileError: unknown;
+  profileLoading: boolean;
+  refresh: () => Promise<boolean>;
+  logout: () => Promise<void>;
+};
 
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const sessionState = useSyncExternalStore(
+    subscribeAuthSession,
+    getAuthSessionSnapshot,
+    getAuthSessionSnapshot
+  );
   const profileQuery = trpc.profile.me.useQuery(undefined, {
-    enabled: Boolean(session),
+    enabled: Boolean(sessionState.session),
     retry: false,
   });
+  const user = sessionState.session?.user ?? null;
 
-  // Restore session on mount and listen for auth state changes.
-  useEffect(() => {
-    let mounted = true;
-
-    getSession().then((result) => {
-      if (!mounted) return;
-      if (result.ok) {
-        setSession(result.data);
-      }
-      setLoading(false);
-    });
-
-    const unsubscribe = onAuthStateChange((_event, newSession) => {
-      if (!mounted) return;
-      setSession(newSession);
-      setLoading(false);
-    });
-
-    return () => {
-      mounted = false;
-      unsubscribe();
-    };
-  }, []);
+  const refresh = useCallback(() => refreshAuthSession(), []);
 
   const logout = useCallback(async () => {
     try {
       await supabaseSignOut();
     } catch {
-      // Ignore logout errors; session is cleared locally regardless.
+      // The local session and private cache are cleared even if sign-out fails.
     } finally {
-      setSession(null);
-      for (const key of Object.keys(localStorage)) if (key.startsWith("e18-")) localStorage.removeItem(key);
-      await utils.auth.me.invalidate();
-      await utils.profile.me.invalidate();
+      setAuthSession(null);
+      queryClient.clear();
+      if (typeof localStorage !== "undefined") {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith("e18-")) localStorage.removeItem(key);
+        }
+      }
     }
-  }, [utils]);
+  }, [queryClient]);
 
-  const state = useMemo(() => {
-    const user: User | null = session?.user ?? null;
-    return {
+  const value = useMemo<AuthContextValue>(
+    () => ({
       user,
-      session,
-      loading,
+      session: sessionState.session,
+      loading: sessionState.loading,
       isAuthenticated: Boolean(user),
-    };
-  }, [session, loading]);
+      roles: profileQuery.data?.roles ?? [],
+      profileError: profileQuery.error,
+      profileLoading: Boolean(sessionState.session) && profileQuery.isLoading,
+      refresh,
+      logout,
+    }),
+    [
+      user,
+      sessionState,
+      profileQuery.data?.roles,
+      profileQuery.error,
+      profileQuery.isLoading,
+      refresh,
+      logout,
+    ]
+  );
 
-  return {
-    ...state,
-    roles: profileQuery.data?.roles ?? [],
-    profileError: profileQuery.error,
-    profileLoading: Boolean(session) && profileQuery.isLoading,
-    refresh: () => getSession().then((r) => r.ok && setSession(r.data)),
-    logout,
-  };
+  return createElement(AuthContext.Provider, { value }, children);
+}
+
+export function useAuth(options?: UseAuthOptions) {
+  const auth = useContext(AuthContext);
+  if (!auth) {
+    throw new Error("useAuth must be used within the shared AuthProvider");
+  }
+
+  const {
+    redirectOnUnauthenticated = false,
+    redirectPath = "/login",
+  } = options ?? {};
+  useEffect(() => {
+    if (
+      !redirectOnUnauthenticated ||
+      auth.loading ||
+      auth.isAuthenticated ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+    window.location.assign(redirectPath);
+  }, [auth.isAuthenticated, auth.loading, redirectOnUnauthenticated, redirectPath]);
+
+  return auth;
 }
