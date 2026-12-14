@@ -1,8 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
+import { ENV } from "../_core/env";
 import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
 import { listConnectors } from "../_core/connectors/registry";
+import { buildRuntimeDiagnostics } from "../runtimeDiagnostics";
 import {
   createDraft,
   createOrganisation,
@@ -226,6 +228,27 @@ function assertPublishable(opportunity: any) {
 }
 
 export const adminRouter = router({
+  runtimeDiagnostics: adminProcedure.query(async () => {
+    try {
+      const [sources, runs] = await Promise.all([
+        listSources(),
+        listSyncRuns(undefined, 200),
+      ]);
+      return buildRuntimeDiagnostics(
+        {
+          projectRef: process.env.SUPABASE_PROJECT_REF,
+          supabaseUrl: ENV.supabaseUrl,
+        },
+        sources,
+        runs
+      );
+    } catch {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Runtime diagnostics are temporarily unavailable.",
+      });
+    }
+  }),
   dashboard: adminProcedure.query(() => getAdminDashboard()),
   opportunities: router({
     list: adminProcedure

@@ -17,6 +17,11 @@ import Empower18 from "./pages/Empower18";
 const Admin = lazy(() =>
   import("@/pages/Admin").then(module => ({ default: module.Admin }))
 );
+const RuntimeDiagnostics = lazy(() =>
+  import("@/pages/RuntimeDiagnostics").then(module => ({
+    default: module.RuntimeDiagnostics,
+  }))
+);
 
 function PageFallback() {
   return <main className="container-wide platform-main">Loading page…</main>;
@@ -126,6 +131,11 @@ function Router() {
         <Route path="/admin">
           <AdminGate>
             <Admin />
+          </AdminGate>
+        </Route>
+        <Route path="/admin/diagnostics">
+          <AdminGate>
+            <RuntimeDiagnostics />
           </AdminGate>
         </Route>
         <Route path="/404" component={NotFound} />
