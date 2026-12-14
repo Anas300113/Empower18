@@ -182,6 +182,7 @@ const routeNames: {
   { key: "home", label: "Home", icon: HomeIcon },
   { key: "explore", label: "Explore", icon: Compass },
   { key: "tracker", label: "Tracker", icon: ClipboardList },
+  { key: "goals", label: "Goals", icon: Target },
   { key: "cv", label: "Build", icon: BriefcaseBusiness },
   { key: "mentors", label: "Connect", icon: HeartHandshake },
 ];
@@ -777,6 +778,8 @@ function HomeScreen({
   loading,
   failed,
   hasPreferences,
+  catalogueEmpty,
+  catalogueKnown,
   onRetry,
 }: {
   navigate: (path: string) => void;
@@ -787,6 +790,8 @@ function HomeScreen({
   loading: boolean;
   failed: boolean;
   hasPreferences: boolean;
+  catalogueEmpty: boolean;
+  catalogueKnown: boolean;
   onRetry: () => void;
 }) {
   const [filter, setFilter] = useState("All");
@@ -881,20 +886,31 @@ function HomeScreen({
             title={
               opportunities.length
                 ? "No openings match this filter"
-                : hasPreferences
-                  ? "No live matches for your selected routes"
-                  : "No route preferences saved yet"
+                : catalogueKnown && catalogueEmpty
+                  ? "No live opportunities are available yet"
+                  : hasPreferences
+                    ? "No live matches for your selected routes"
+                    : "No route preferences saved yet"
             }
             text={
               opportunities.length
                 ? "Try another pathway or browse all openings."
-                : hasPreferences
-                  ? "There are no currently published catalogue listings for those routes. You can still explore all published opportunities."
-                  : "Choose routes in onboarding to personalize matches, or explore every published opportunity now."
+                : catalogueKnown && catalogueEmpty
+                  ? "The verified catalogue is currently empty. Update your profile, prepare your CV or personal statement, or save a goal while you wait."
+                  : hasPreferences
+                    ? "There are no live matches for your selected routes. You can still explore all published opportunities."
+                    : "Choose routes in onboarding to personalize matches, or explore every published opportunity now."
             }
-            action={opportunities.length ? "Browse pathways" : hasPreferences ? "Explore all opportunities" : "Choose routes"}
-            onAction={() => navigate(opportunities.length || hasPreferences ? "/app/explore" : "/onboarding")}
+            action={opportunities.length || hasPreferences || catalogueEmpty ? "Explore opportunities" : "Choose routes"}
+            onAction={() => navigate(opportunities.length || hasPreferences || catalogueEmpty ? "/app/explore" : "/onboarding")}
           />
+        )}
+        {!loading && !failed && !matched.length && !opportunities.length && catalogueKnown && catalogueEmpty && (
+          <nav className="empty-state-links" aria-label="Prepare while you wait">
+            <button type="button" className="text-button" onClick={() => navigate("/app/profile")}>Update profile</button>
+            <button type="button" className="text-button" onClick={() => navigate("/app/cv")}>Prepare CV or personal statement</button>
+            <button type="button" className="text-button" onClick={() => navigate("/app/goals")}>Review saved goals</button>
+          </nav>
         )}
       </div>
     </>
@@ -906,6 +922,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
   const [urlParams, setUrlParams] = useSearchParams();
   const rawSearch = urlParams.toString();
   const filters = trpc.opportunities.filters.useQuery();
+  const catalogue = trpc.opportunities.summary.useQuery();
   const parsedSearch = useMemo(
     () => parseOpportunitySearch(rawSearch, filters.data),
     [rawSearch, filters.data]
@@ -1014,15 +1031,15 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
       sort: null,
     });
   };
-  const loading = filters.isLoading || query.isLoading;
-  const failed = filters.isError || query.isError;
+  const loading = filters.isLoading || query.isLoading || catalogue.isLoading;
+  const failed = filters.isError || query.isError || catalogue.isError;
 
   return (
     <>
       <div className="page-heading">
         <h1>Find the role.</h1>
         <p>
-          Published opportunities across Warwickshire.{" "}
+          UK-wide opportunities for young people in Warwickshire.{" "}
           <span className="sample-tag">Live catalogue</span>
         </p>
       </div>
@@ -1195,13 +1212,22 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
           ))}
         </ul>
       )}
-      {!loading && !failed && !list.length && (
-        <EmptyState
-          title="No published opportunities match those filters"
-          text="Try widening your search or clearing a filter."
-          action="Clear filters"
-          onAction={clear}
-        />
+      {!loading && !failed && !list.length && catalogue.isSuccess && (
+        (catalogue.data?.total ?? 0) === 0 ? (
+          <EmptyState
+            title="No live opportunities are available yet"
+            text="The verified catalogue currently has no live published opportunities. Source checking and verification are required before listings appear. You can prepare while you wait."
+            action="Browse all opportunities"
+            onAction={clear}
+          />
+        ) : (
+          <EmptyState
+            title="No published opportunities match those filters"
+            text="Live, verified opportunities exist, but none match these filters. Widen your search or clear filters."
+            action="Clear filters"
+            onAction={clear}
+          />
+        )
       )}
       {!failed && !loading && total > 0 && (
         <nav className="explore-pagination" aria-label="Opportunity pages">
@@ -1503,6 +1529,33 @@ function Fact({
       <strong>{value}</strong>
     </div>
   );
+}
+
+function GoalsScreen({ navigate }: { navigate: (path: string) => void }) {
+  const plans = trpc.resources.pathway.list.useQuery();
+  const utils = trpc.useUtils();
+  const save = trpc.resources.pathway.save.useMutation({
+    onSuccess: () => { void utils.resources.pathway.list.invalidate(); toast.success("Goal saved."); },
+    onError: error => toast.error(`We could not save your goal: ${error.message}`),
+  });
+  const [title, setTitle] = useState("");
+  const [goal, setGoal] = useState("");
+  return <section className="page-section">
+    <div className="page-heading"><h1>Saved goals</h1><p>Keep a private record of what you are working toward.</p></div>
+    {plans.isLoading && <p role="status" aria-busy="true">Loading your saved goals…</p>}
+    {plans.isError && <div role="alert">We could not load your saved goals. <button type="button" onClick={() => void plans.refetch()}>Try again</button></div>}
+    {plans.isSuccess && plans.data.length === 0 && <EmptyState title="No goals saved yet" text="Add a goal to keep your next step visible. Your goals stay in your account." action="Explore opportunities" onAction={() => navigate("/app/explore")} />}
+    {plans.data?.map(plan => <article className="alert-row" key={plan.id}><div><strong>{plan.title}</strong>{plan.goal && <p>{plan.goal}</p>}<small>{plan.route || "No route selected"} · Saved pathway plan</small></div></article>)}
+    <form className="profile-card" onSubmit={event => { event.preventDefault(); save.mutate({ title: title.trim(), goal: goal.trim() || null, steps: [] }); }}>
+      <h2>Add a goal</h2>
+      <label className="field-label" htmlFor="saved-goal-title">Goal title</label>
+      <input id="saved-goal-title" className="text-input" value={title} onChange={event => setTitle(event.target.value)} required maxLength={255} placeholder="For example, explore university options" />
+      <label className="field-label" htmlFor="saved-goal-detail">What would you like to work toward? (optional)</label>
+      <textarea id="saved-goal-detail" className="text-input" value={goal} onChange={event => setGoal(event.target.value)} maxLength={2000} rows={3} />
+      <Button type="submit" disabled={save.isPending || !title.trim()}>{save.isPending ? "Saving goal…" : "Save goal"}</Button>
+      {save.isError && <p role="alert">Your goal was not saved. Check the details and try again.</p>}
+    </form>
+  </section>;
 }
 
 function TrackerScreen({
@@ -1835,7 +1888,8 @@ function MentorsScreen() {
   );
 }
 
-function AlertsScreen() {
+function AlertsScreen({ navigate }: { navigate: (path: string) => void }) {
+  const catalogue = trpc.opportunities.summary.useQuery();
   const notifications = trpc.notifications.list.useQuery();
   const preferences = trpc.notifications.preferences.useQuery();
   const applications = trpc.applications.list.useQuery();
@@ -1862,6 +1916,10 @@ function AlertsScreen() {
         <p>Choose how Empower18 keeps you up to date.</p>
       </div>
       <div className="alerts-layout">
+        <section className="alerts-list" aria-labelledby="live-opportunities-alert-title">
+          <h2 id="live-opportunities-alert-title">Live opportunities</h2>
+          {catalogue.isLoading ? <p role="status" aria-busy="true">Checking the verified live catalogue…</p> : catalogue.isError ? <div role="alert">We could not check whether verified live opportunities are available. Try again, or open Explore. <button type="button" onClick={() => void catalogue.refetch()}>Retry</button></div> : (catalogue.data?.total ?? 0) === 0 ? <><p>No verified live opportunities are available right now. Listings appear only after their sources are checked and opportunities are verified. When a listing is available, its source, last-checked date, verification date, and original link are shown on the listing.</p><nav className="empty-state-links" aria-label="Prepare while no live opportunities are available"><button type="button" className="text-button" onClick={() => navigate("/app/explore")}>Explore catalogue</button><button type="button" className="text-button" onClick={() => navigate("/app/profile")}>Update profile</button><button type="button" className="text-button" onClick={() => navigate("/app/cv")}>Prepare CV</button><button type="button" className="text-button" onClick={() => navigate("/app/goals")}>Review saved goals</button></nav></> : <p>{(catalogue.data?.total ?? 0)} verified live {(catalogue.data?.total ?? 0) === 1 ? "opportunity is" : "opportunities are"} available. Each listing shows its source, freshness, verification status, and original link.</p>}
+        </section>
         <section className="alerts-list">
           <h2>Upcoming tracker deadlines</h2>
           {preferences.isLoading ? (
@@ -1886,17 +1944,16 @@ function AlertsScreen() {
               </article>
             ))
           ) : (
-            <p>No tracked opportunity deadlines are coming up in the next 30 days.</p>
+            <EmptyState title="No upcoming tracker deadlines" text="Deadlines come from opportunities you have added to your tracker. Explore verified listings or review your tracker to get started." action="Explore opportunities" onAction={() => navigate("/app/explore")} />
           )}
           <p className="data-note">These reminders are calculated from your saved tracker and do not send email or push messages.</p>
         </section>
         <section className="alerts-list">
           <h2>Recent notifications</h2>
-          {notifications.isLoading && <p>Loading notifications…</p>}
-          {!notifications.isLoading && !notifications.data?.length && (
-            <p>No notifications yet.</p>
-          )}
-          {notifications.data?.map(item => (
+          {notifications.isLoading ? <p role="status" aria-busy="true">Loading notifications…</p> : notifications.isError ? (
+            <div role="alert">We could not load your notifications. <button type="button" onClick={() => void notifications.refetch()}>Retry</button></div>
+          ) : !notifications.data?.length && <EmptyState title="No recent notifications" text="There are no new account alerts right now. Your upcoming deadlines are calculated from saved tracker entries." action="Open tracker" onAction={() => navigate("/app/tracker")} />}
+          {!notifications.isLoading && !notifications.isError && notifications.data?.map(item => (
             <article className="alert-row" key={item.id}>
               <div className="alert-icon">
                 <Bell size={17} />
@@ -1913,10 +1970,16 @@ function AlertsScreen() {
         </section>
         <section className="alert-settings">
           <h2>Your settings</h2>
+          {preferences.isLoading && <p role="status" aria-busy="true">Loading alert settings…</p>}
+          {preferences.isError && <div role="alert">We could not load alert settings. <button type="button" onClick={() => void preferences.refetch()}>Retry</button></div>}
           <label className="setting-row setting-row-disabled">
             <span>Email updates <small>Unavailable pending approval</small></span>
             <input type="checkbox" checked={false} disabled aria-label="Email updates unavailable" readOnly />
           </label>
+          {!preferences.isLoading && !preferences.isError && <label className="setting-row">
+            <span>Email me when opportunities go live <small>Optional interest only. Email delivery is disabled and this preference does not enable delivery.</small></span>
+            <input type="checkbox" checked={Boolean(prefs?.opportunityGoLiveOptIn)} disabled={update.isPending} onChange={event => update.mutate({ opportunityGoLiveOptIn: event.target.checked })} aria-label="Email me when opportunities go live (delivery disabled)" />
+          </label>}
           <Setting
             checked={Boolean(prefs?.inAppEnabled)}
             label="Programme reminders"
@@ -2213,6 +2276,7 @@ function WorkspacePage({
   const opportunities = trpc.opportunities.matches.useQuery(undefined, {
     enabled: section === "home",
   });
+  const catalogue = trpc.opportunities.summary.useQuery(undefined, { enabled: section === "home" });
   const saved = trpc.opportunities.savedList.useQuery();
   const tracked = trpc.applications.list.useQuery(undefined, {
     enabled: section === "home",
@@ -2251,10 +2315,12 @@ function WorkspacePage({
         opportunities={
           (opportunities.data?.items || []) as OpportunityApiItem[]
         }
-        loading={opportunities.isLoading}
-        failed={opportunities.isError}
+        loading={opportunities.isLoading || catalogue.isLoading}
+        failed={opportunities.isError || catalogue.isError}
         hasPreferences={Boolean(opportunities.data?.hasPreferences)}
-        onRetry={() => void opportunities.refetch()}
+        catalogueEmpty={catalogue.isSuccess && (catalogue.data?.total ?? 0) === 0}
+        catalogueKnown={catalogue.isSuccess}
+        onRetry={() => { void opportunities.refetch(); void catalogue.refetch(); }}
       />
     );
   else if (section === "explore")
@@ -2264,7 +2330,8 @@ function WorkspacePage({
   else if (section === "cv") content = <CvBuilderWorkspace />;
   else if (section === "guides") content = <GuidesScreen navigate={navigate} />;
   else if (section === "mentors") content = <MentorsScreen />;
-  else if (section === "alerts") content = <AlertsScreen />;
+  else if (section === "goals") content = <GoalsScreen navigate={navigate} />;
+  else if (section === "alerts") content = <AlertsScreen navigate={navigate} />;
   else if (section === "profile") content = <ProfileScreen />;
   else if (section === "caseload") content = <CaseloadScreen />;
   else content = <NotFoundWorkspace navigate={navigate} />;

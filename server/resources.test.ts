@@ -82,6 +82,35 @@ describe("governed resources and mentoring", () => {
     expect(mocks.updateNotificationPreferences).toHaveBeenCalledWith(STUDENT_A.id, { emailEnabled: false });
   });
 
+  it("returns go-live email opt-in off by default", async () => {
+    mocks.getNotificationPreferences.mockResolvedValue({
+      emailEnabled: false,
+      opportunityGoLiveOptIn: false,
+    });
+    const caller = notificationsRouter.createCaller(makeContext(STUDENT_A));
+    const preferences = await caller.preferences();
+    expect(preferences.opportunityGoLiveOptIn).toBe(false);
+    expect(preferences.emailEnabled).toBe(false);
+  });
+
+  it("persists go-live interest without enabling global email delivery", async () => {
+    mocks.updateNotificationPreferences.mockResolvedValue({
+      emailEnabled: false,
+      opportunityGoLiveOptIn: true,
+    });
+    const caller = notificationsRouter.createCaller(makeContext(STUDENT_A));
+    const preferences = await caller.updatePreferences({ opportunityGoLiveOptIn: true });
+    expect(mocks.updateNotificationPreferences).toHaveBeenCalledWith(
+      STUDENT_A.id,
+      { opportunityGoLiveOptIn: true }
+    );
+    expect(preferences).toMatchObject({
+      emailEnabled: false,
+      opportunityGoLiveOptIn: true,
+    });
+    await expect(caller.updatePreferences({ emailEnabled: true } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it("requires authentication to change notification preferences", async () => {
     const caller = notificationsRouter.createCaller(makeContext(null));
     await expect(caller.updatePreferences({ deadlineReminders: false })).rejects.toMatchObject({ code: "UNAUTHORIZED" });

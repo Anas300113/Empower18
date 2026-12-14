@@ -857,6 +857,7 @@ export const notificationPreferences = pgTable(
     inAppEnabled: boolean("in_app_enabled").notNull().default(true),
     deadlineReminders: boolean("deadline_reminders").notNull().default(true),
     newOpportunities: boolean("new_opportunities").notNull().default(true),
+    opportunityGoLiveOptIn: boolean("opportunity_go_live_opt_in").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

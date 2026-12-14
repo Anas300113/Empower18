@@ -105,6 +105,7 @@ export const notificationsRouter = router({
         inAppEnabled: z.boolean().optional(),
         deadlineReminders: z.boolean().optional(),
         newOpportunities: z.boolean().optional(),
+        opportunityGoLiveOptIn: z.boolean().optional(),
       })
     )
     .mutation(({ ctx, input }) =>
