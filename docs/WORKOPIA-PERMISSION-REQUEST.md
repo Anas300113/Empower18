@@ -1,38 +1,45 @@
-# Workopia permission request
+# Workopia republication permission request
 
-**Status:** draft — permission has not been confirmed.
+**Status: ready to send; not sent. Permission has not been granted.**
 
-Empower18 would like written confirmation from Workopia or the rights-holder before publishing any Workopia-derived listing in a youth-facing opportunity catalogue.
+**To:** [Workopia rights-holder/contact name and email]<br>
+**From:** [Sender name, role and email]<br>
+**Subject:** Permission request: limited republication of Workopia job-listing details for 16–18-year-olds
 
-## Proposed use
+Hello [Name],
 
-- Product: Empower18, a Warwickshire opportunity discovery service for young people.
-- Source: Workopia UK Graduate Jobs repository and/or Workopia listing pages.
-- Proposed fields: title, employer, location, category, age/eligibility where explicitly stated, source URL and application URL.
-- Processing: fetch a public snapshot, retain source attribution, require administrator verification before publication, and remove or pause records when the source changes or a takedown request is received.
-- No claim: Empower18 will not imply endorsement, partnership or verification by Workopia.
-- No student data: no student information will be sent to Workopia.
+I’m writing on behalf of Empower18, which supports young people aged 16–18 in Warwickshire to explore opportunities across the UK. Before we publish any information sourced from Workopia, we are requesting your written permission to republish the limited listing details below in Empower18:
 
-## Confirmation requested
+- Listing title
+- Employer name
+- Location
+- Application deadline, where provided
+- A direct source link to the original Workopia listing
 
-Please confirm in writing:
+We would identify Workopia as the source and include the source link with each listing. Please tell us the exact attribution wording you require, or confirm that “Source: Workopia” with a link to the original listing is acceptable.
 
-1. whether this use is permitted;
-2. which fields and URLs may be republished;
-3. required attribution and linking wording;
-4. whether automated daily retrieval is allowed and any rate limits;
-5. how Workopia wants incorrect, closed or disputed listings removed;
-6. the responsible contact and any expiry date for permission;
-7. whether a separate agreement is required for a youth-facing service.
+We will not edit, rewrite, summarise or otherwise alter the listing content or these requested fields. We will reproduce the permitted details as provided. We will not imply that Workopia endorses Empower18 or has verified a listing for our audience. The intended audience is young people aged 16–18.
 
-## Evidence record
+If you or the relevant rights-holder requests removal of a listing, we will take it down from Empower18 within 48 hours of receiving the request. Please let us know if there are additional conditions or a different contact for permission requests.
 
-- Repository: https://github.com/workopia/UK-Graduate-Jobs
-- Workopia terms: https://workopia.io/terms
-- Request sent by:
+Could you please reply confirming whether this specific use and scope are permitted, the required attribution, and any applicable conditions or expiry date? We will not publish Workopia-derived listing details unless and until we receive written approval.
+
+Thank you,
+
+[Sender name]<br>
+[Role / organisation]<br>
+[Email address]<br>
+[Telephone, if applicable]
+
+---
+
+## Evidence record — complete only after sending/receiving correspondence
+
+- Sent by:
 - Date sent:
 - Recipient and role:
-- Response received:
-- Permission scope:
-- Expiry/review date:
-- Stored evidence location:
+- Response date:
+- Permission scope confirmed:
+- Required attribution:
+- Conditions / expiry or review date:
+- Evidence location:
