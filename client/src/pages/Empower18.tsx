@@ -1145,6 +1145,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
           onAction={() => {
             void filters.refetch();
             void query.refetch();
+            void catalogue.refetch();
           }}
         />
       )}

@@ -73,6 +73,94 @@ test.describe("public student journeys", () => {
     ).toBeVisible();
   });
 
+  test("all six workspace tabs fit within the mobile and tablet navigation bar", async ({
+    page,
+  }) => {
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/app/explore");
+      const tabs = page.locator(".mobile-tabs .mobile-tab");
+      await expect(tabs).toHaveCount(6);
+
+      const layout = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>(".mobile-tabs");
+        if (!bar) return null;
+        const barRect = bar.getBoundingClientRect();
+        const visible = (element: HTMLElement) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden" &&
+            Number(style.opacity) > 0 &&
+            rect.width > 0 &&
+            rect.height > 0
+          );
+        };
+        const rects = Array.from(
+          bar.querySelectorAll<HTMLElement>(".mobile-tab")
+        ).map(tab => {
+          const rect = tab.getBoundingClientRect();
+          const label = tab.querySelector<HTMLElement>("small");
+          return {
+            visible: visible(tab) && Boolean(label && visible(label)),
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+          };
+        });
+        return {
+          bar: {
+            left: barRect.left,
+            right: barRect.right,
+            top: barRect.top,
+            bottom: barRect.bottom,
+          },
+          rects,
+          viewportWidth: document.documentElement.clientWidth,
+          viewportHeight: document.documentElement.clientHeight,
+        };
+      });
+
+      expect(
+        layout,
+        `navigation bar should exist at ${width}px`
+      ).not.toBeNull();
+      if (!layout) continue;
+      expect(layout.rects.every(tab => tab.visible)).toBe(true);
+      for (const tab of layout.rects) {
+        expect(tab.left).toBeGreaterThanOrEqual(layout.bar.left);
+        expect(tab.right).toBeLessThanOrEqual(layout.bar.right);
+        expect(tab.left).toBeGreaterThanOrEqual(0);
+        expect(tab.right).toBeLessThanOrEqual(layout.viewportWidth);
+        expect(tab.top).toBeGreaterThanOrEqual(layout.bar.top);
+        expect(tab.bottom).toBeLessThanOrEqual(layout.bar.bottom);
+        expect(tab.top).toBeGreaterThanOrEqual(0);
+        expect(tab.bottom).toBeLessThanOrEqual(layout.viewportHeight);
+      }
+      for (let first = 0; first < layout.rects.length; first += 1) {
+        for (
+          let second = first + 1;
+          second < layout.rects.length;
+          second += 1
+        ) {
+          const a = layout.rects[first];
+          const b = layout.rects[second];
+          const overlaps =
+            a.left < b.right &&
+            a.right > b.left &&
+            a.top < b.bottom &&
+            a.bottom > b.top;
+          expect(
+            overlaps,
+            `tabs ${first} and ${second} overlap at ${width}px`
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
   test("Explore search and sort stay in the URL and browser history", async ({
     page,
   }) => {
