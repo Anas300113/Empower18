@@ -5,12 +5,16 @@ import { makeContext } from "./_tests/helpers/context";
 const mocks = vi.hoisted(() => ({
   createSource: vi.fn(),
   activateSource: vi.fn(),
+  updateSource: vi.fn(),
+  getSource: vi.fn(),
 }));
 
 vi.mock("./db/opportunities", async importOriginal => ({
   ...(await importOriginal<typeof import("./db/opportunities")>()),
   createSource: mocks.createSource,
   activateSource: mocks.activateSource,
+  updateSource: mocks.updateSource,
+  getSource: mocks.getSource,
 }));
 
 import { appRouter } from "./routers";
@@ -108,6 +112,31 @@ describe("admin source onboarding", () => {
     expect(mocks.createSource).not.toHaveBeenCalled();
   });
 
+  it("rejects generic Workopia updates that disable manual-only", async () => {
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.update({
+        id: "00000000-0000-4000-8000-000000000001",
+        changes: { connectorId: "workopia", manualOnly: false },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.updateSource).not.toHaveBeenCalled();
+  });
+
+  it("rejects partial updates that disable manual-only on an existing Workopia source", async () => {
+    mocks.getSource.mockResolvedValue({ connectorId: "workopia" });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.update({
+        id: "00000000-0000-4000-8000-000000000001",
+        changes: { manualOnly: false },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.updateSource).not.toHaveBeenCalled();
+  });
+
   it("routes Workopia activation requests through the guarded activation operation", async () => {
     mocks.activateSource.mockRejectedValue(
       new Error("Workopia sources must be manual-only before activation")
@@ -121,6 +150,17 @@ describe("admin source onboarding", () => {
       ADMIN_USER.id,
       "00000000-0000-4000-8000-000000000001"
     );
+  });
+
+  it("allows activation of a non-Workopia source through the dedicated operation", async () => {
+    const source = { id: "00000000-0000-4000-8000-000000000001", isActive: true };
+    mocks.activateSource.mockResolvedValue(source);
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.activate({ id: source.id })
+    ).resolves.toEqual(source);
+    expect(mocks.activateSource).toHaveBeenCalledWith(ADMIN_USER.id, source.id);
   });
 
   it("denies students before source onboarding can create a record", async () => {

@@ -40,6 +40,7 @@ export const MIGRATION_FILES = [
   "0023_source_url_authenticity_allowlists.sql",
   "0024_disable_student_email_preferences.sql",
   "0026_safe_provider_source_onboarding.sql",
+  "0027_workopia_sources_must_remain_manual_only.sql",
 ].map(file =>
   path.resolve(import.meta.dirname, "../../../drizzle/migrations", file)
 ).filter(existsSync);

@@ -566,7 +566,7 @@ export const adminRouter = router({
           changes: nonEmptyChanges(sourceChanges),
         })
       )
-      .mutation(({ ctx, input }) => {
+      .mutation(async ({ ctx, input }) => {
         if (input.changes.isActive === true)
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -577,6 +577,17 @@ export const adminRouter = router({
             code: "BAD_REQUEST",
             message: "Manual sources cannot have an automated connector.",
           });
+        if (input.changes.manualOnly === false) {
+          const before =
+            input.changes.connectorId === undefined
+              ? await getSource(input.id)
+              : null;
+          if ((input.changes.connectorId ?? before?.connectorId) === "workopia")
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Workopia sources must be manual-only.",
+            });
+        }
         return updateSource(ctx.user.id, input.id, input.changes as any);
       }),
   }),

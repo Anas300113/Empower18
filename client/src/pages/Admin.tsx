@@ -534,6 +534,13 @@ export function Admin() {
     },
     onError: error => toast.error(error.message),
   });
+  const activateSource = trpc.admin.sources.activate.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Source activated.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const createOrganisation = trpc.admin.organisations.create.useMutation({
     onSuccess: () => {
       setOrganisationName("");
@@ -1325,7 +1332,7 @@ export function Admin() {
                   </span>
                   <button
                     className="button button-outline"
-                    disabled={updateSource.isPending}
+                    disabled={updateSource.isPending || activateSource.isPending}
                     onClick={() => {
                       const action = source.isActive
                         ? "deactivate"
@@ -1334,11 +1341,14 @@ export function Admin() {
                         window.confirm(
                           `${action[0].toUpperCase()}${action.slice(1)} ${source.name}?`
                         )
-                      )
-                        updateSource.mutate({
-                          id: source.id,
-                          changes: { isActive: !source.isActive },
-                        });
+                      ) {
+                        if (source.isActive)
+                          updateSource.mutate({
+                            id: source.id,
+                            changes: { isActive: false },
+                          });
+                        else activateSource.mutate({ id: source.id });
+                      }
                     }}
                   >
                     {source.isActive ? "Deactivate" : "Activate"}
