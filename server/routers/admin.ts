@@ -14,6 +14,7 @@ import {
   getAdminDashboard,
   getAdminOpportunity,
   getSyncRun,
+  listLatestSyncRunsBySource,
   listAdminOpportunities,
   listAuditLogs,
   listOrganisations,
@@ -232,7 +233,7 @@ export const adminRouter = router({
     try {
       const [sources, runs] = await Promise.all([
         listSources(),
-        listSyncRuns(undefined, 200),
+        listLatestSyncRunsBySource(),
       ]);
       return buildRuntimeDiagnostics(
         {

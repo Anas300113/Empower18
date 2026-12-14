@@ -81,4 +81,35 @@ describe("runtime diagnostics formatter", () => {
     expect(run.status).toBe("completed");
     expect(result.sources[0].latestSync).not.toHaveProperty("errors");
   });
+
+  it("reports each source's latest run even when another source has over 200 newer runs", () => {
+    const quieterSource = {
+      id: "source-2",
+      name: "Quieter feed",
+      isActive: false,
+    };
+    const newerRunsFromBusySource = Array.from({ length: 205 }, (_, index) => ({
+      ...run,
+      startedAt: new Date(Date.UTC(2026, 11, 14, 12, 0, 0) - index * 60_000),
+    }));
+    const olderLatestRun = {
+      ...run,
+      sourceId: quieterSource.id,
+      status: "failed",
+      startedAt: "2026-12-13T12:00:00.000Z",
+      errorCount: 1,
+    };
+
+    const result = buildRuntimeDiagnostics(
+      {},
+      [source, quieterSource],
+      [...newerRunsFromBusySource, olderLatestRun]
+    );
+
+    expect(result.sources[1].latestSync).toMatchObject({
+      status: "failed",
+      startedAt: "2026-12-13T12:00:00.000Z",
+      errorCount: 1,
+    });
+  });
 });
