@@ -243,7 +243,9 @@ describe("opportunity connector API contracts", () => {
 
   it("requires explicit public identifiers for board connectors", () => {
     expect(() => new GreenhouseConnector({})).toThrow("GREENHOUSE_BOARD_TOKEN");
-    expect(() => new AshbyConnector({})).toThrow("ASHBY_BOARD_NAME");
+    expect(() => new AshbyConnector({})).toThrow(
+      "per-source connectorConfig.boardName"
+    );
     expect(() => new LeverConnector({})).toThrow("LEVER_COMPANY");
     expect(() => new GovUkConnector({})).toThrow("GOVUK_API_KEY");
   });

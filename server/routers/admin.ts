@@ -1,12 +1,16 @@
 import { TRPCError } from "@trpc/server";
+import { isIP } from "node:net";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
 import { listConnectors } from "../_core/connectors/registry";
+import { dryRunOpportunitySource } from "../_core/connectors/ingestion";
 import {
   createDraft,
   createOrganisation,
   createSource,
+  activateSource,
+  getSource,
   expireDueOpportunities,
   PublicationValidationError,
   getAdminDashboard,
@@ -56,6 +60,30 @@ const reliabilityStatus = z.enum([
   "degraded",
   "unhealthy",
 ]);
+function isPermissionEvidenceReference(value: string) {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    const path = value.replace(/\\/g, "/");
+    return (
+      (path.startsWith("/") || path.includes("/")) &&
+      !path.split("/").some(segment => segment === ".." || segment === ".")
+    );
+  }
+}
+
+const domainName = z.string().trim().min(1).max(253).refine(value => {
+  const domain = value.toLowerCase().replace(/\.$/, "");
+  return isIP(domain) === 0 && domain.length <= 253 && domain.split(".").length >= 2 &&
+    domain.split(".").every(label => label.length >= 1 && label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label));
+}, "Use a bare DNS hostname without scheme, path, wildcard, or port");
 const organisationType = z.enum([
   "employer",
   "training_provider",
@@ -68,6 +96,10 @@ const organisationType = z.enum([
 ]);
 
 const dateField = z.coerce.date().nullable().optional();
+const grantDateField = z.coerce.date().nullable().optional().refine(
+  date => date == null || (!Number.isNaN(date.getTime()) && date <= new Date()),
+  "Grant date must be valid and no later than today"
+);
 const opportunityFields = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().min(1).max(30000),
@@ -122,6 +154,16 @@ const sourceChanges = z.object({
     .optional(),
   authRequired: z.boolean().optional(),
   permittedUse: z.string().trim().max(5000).nullable().optional(),
+  rightsHolderName: z.string().trim().min(2).max(255).nullable().optional(),
+  permissionEvidenceReference: z
+    .string()
+    .trim()
+    .min(8)
+    .max(10000)
+    .refine(isPermissionEvidenceReference, "Use an HTTPS evidence link or a file path")
+    .nullable()
+    .optional(),
+  permissionGrantedAt: grantDateField,
   republishingPermissionEvidence: z
     .string()
     .trim()
@@ -129,11 +171,11 @@ const sourceChanges = z.object({
     .nullable()
     .optional(),
   approvedDomains: z
-    .array(z.string().trim().min(1).max(253))
+    .array(domainName)
     .max(50)
     .optional(),
   approvedRecruitmentProviderDomains: z
-    .array(z.string().trim().min(1).max(253))
+    .array(domainName)
     .max(50)
     .optional(),
   autoPublishEnabled: z.boolean().optional(),
@@ -160,7 +202,7 @@ const sourceChanges = z.object({
 const sourceFields = sourceChanges.extend({
   authRequired: z.boolean().default(false),
   reliabilityStatus: reliabilityStatus.default("unknown"),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean().default(false),
 });
 
 const organisationChanges = z.object({
@@ -403,11 +445,108 @@ export const adminRouter = router({
           initiatedBy: ctx.user.id,
         })
       ),
+    onboard: adminProcedure
+      .input(
+        z.object({
+          name: z.string().trim().min(1).max(255),
+          provider: z.enum(["ashby", "greenhouse", "lever", "workopia"]),
+          boardName: z.string().trim().min(1).max(255).optional(),
+          rightsHolderName: z.string().trim().min(2).max(255),
+          permissionEvidenceReference: z
+            .string()
+            .trim()
+            .min(8)
+            .max(10000)
+            .refine(
+              isPermissionEvidenceReference,
+              "Use an HTTPS evidence link or a file path"
+            ),
+          permissionGrantedAt: z.coerce.date().refine(date => !Number.isNaN(date.getTime()) && date <= new Date(), "Grant date must be a valid date no later than today"),
+          approvedCanonicalDomains: z
+            .array(domainName)
+            .min(1)
+            .max(50),
+          approvedApplicationDomains: z
+            .array(domainName)
+            .min(1)
+            .max(50),
+          officialUrl: z.string().url().max(512).refine(value => new URL(value).protocol === "https:", "Official URL must use HTTPS").optional(),
+        })
+      )
+      .mutation(({ ctx, input }) => {
+        if (
+          ["ashby", "greenhouse", "lever"].includes(input.provider) &&
+          !input.boardName
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "A provider board/company identifier is required per source.",
+          });
+        if (
+          input.provider === "workopia" &&
+          !input.permissionEvidenceReference.trim()
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia requires rights-holder evidence.",
+          });
+        const connectorConfig =
+          input.provider === "ashby"
+            ? { boardName: input.boardName }
+            : input.provider === "greenhouse"
+              ? { boardToken: input.boardName }
+              : input.provider === "lever"
+                ? { company: input.boardName }
+                : null;
+        return createSource(ctx.user.id, {
+          name: input.name,
+          type: "api",
+          connectorId: input.provider,
+          connectorConfig,
+          officialUrl: input.officialUrl ?? null,
+          rightsHolderName: input.rightsHolderName,
+          permissionEvidenceReference: input.permissionEvidenceReference,
+          permissionGrantedAt: input.permissionGrantedAt,
+          republishingPermissionEvidence: input.permissionEvidenceReference,
+          approvedDomains: input.approvedCanonicalDomains,
+          approvedRecruitmentProviderDomains: input.approvedApplicationDomains,
+          autoPublishEnabled: false,
+          isActive: false,
+          reliabilityStatus: "unknown",
+          manualOnly: input.provider === "workopia",
+        } as any);
+      }),
+    activate: adminProcedure
+      .input(z.object({ id: z.string().uuid() }))
+      .mutation(({ ctx, input }) => activateSource(ctx.user.id, input.id)),
+    dryRun: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          maxPages: z.number().int().min(1).max(20).default(20),
+          pageSize: z.number().int().min(1).max(50).default(50),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const source = await getSource(input.id);
+        if (!source)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Source not found",
+          });
+        return dryRunOpportunitySource(source, input);
+      }),
     create: adminProcedure.input(sourceFields).mutation(({ ctx, input }) => {
       if (input.type === "manual" && input.connectorId)
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Manual sources cannot have an automated connector.",
+        });
+      if (input.isActive)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "New sources must be activated through sources.activate.",
         });
       return createSource(ctx.user.id, {
         ...input,
@@ -423,6 +562,11 @@ export const adminRouter = router({
         })
       )
       .mutation(({ ctx, input }) => {
+        if (input.changes.isActive === true)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Use sources.activate to activate a source.",
+          });
         if (input.changes.type === "manual" && input.changes.connectorId)
           throw new TRPCError({
             code: "BAD_REQUEST",

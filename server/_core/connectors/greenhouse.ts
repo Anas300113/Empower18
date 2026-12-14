@@ -13,6 +13,7 @@ import type {
   OpportunityConnector,
   SyncOptions,
 } from "./base";
+import { readJsonResponse, readTextExcerpt } from "./bounded-json";
 import { z } from "zod";
 
 const greenhouseLocationSchema = z.object({
@@ -144,13 +145,15 @@ export class GreenhouseConnector implements OpportunityConnector {
     });
 
     if (!response.ok) {
-      const errorBody = await response.text().catch(() => "");
+      const errorBody = await readTextExcerpt(response, 1024).catch(() => "");
       throw new Error(
         `Greenhouse API returned ${response.status}: ${errorBody.slice(0, 200)}`
       );
     }
 
-    const parsed = greenhouseResponseSchema.safeParse(await response.json());
+    const parsed = greenhouseResponseSchema.safeParse(
+      await readJsonResponse(response, options?.maxResponseBytes)
+    );
     if (!parsed.success) {
       throw new Error(
         `Greenhouse API response validation failed: ${parsed.error.message}`

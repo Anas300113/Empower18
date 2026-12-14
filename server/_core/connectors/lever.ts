@@ -13,6 +13,7 @@ import type {
   OpportunityConnector,
   SyncOptions,
 } from "./base";
+import { readJsonResponse, readTextExcerpt } from "./bounded-json";
 import { z } from "zod";
 
 const leverPostingSchema = z.object({
@@ -140,13 +141,15 @@ export class LeverConnector implements OpportunityConnector {
     });
 
     if (!response.ok) {
-      const errorBody = await response.text().catch(() => "");
+      const errorBody = await readTextExcerpt(response, 1024).catch(() => "");
       throw new Error(
         `Lever API returned ${response.status}: ${errorBody.slice(0, 200)}`
       );
     }
 
-    const parsed = leverResponseSchema.safeParse(await response.json());
+    const parsed = leverResponseSchema.safeParse(
+      await readJsonResponse(response, options?.maxResponseBytes)
+    );
     if (!parsed.success) {
       throw new Error(
         `Lever API response validation failed: ${parsed.error.message}`

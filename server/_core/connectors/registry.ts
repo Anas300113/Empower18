@@ -96,7 +96,7 @@ export function resolveConnectorConfig(
       case "greenhouse":
         return { boardToken: process.env.GREENHOUSE_BOARD_TOKEN };
       case "ashby":
-        return { boardName: process.env.ASHBY_BOARD_NAME };
+        return {};
       case "lever":
         return { company: process.env.LEVER_COMPANY };
       default:

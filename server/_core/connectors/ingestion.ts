@@ -19,6 +19,17 @@ import {
 
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_PAGE_SIZE = 50;
+const DRY_RUN_MAX_PAGES = 20;
+const DRY_RUN_MAX_PAGE_SIZE = 50;
+const DRY_RUN_MAX_RECORDS = 1000;
+const DRY_RUN_MAX_RESPONSE_BYTES = 256 * 1024;
+const DRY_RUN_MAX_RECORD_BYTES = 256 * 1024;
+const DRY_RUN_CHECK_CONCURRENCY = 5;
+const DRY_RUN_SOURCE_GATE_REASONS = new Set([
+  "source automation disabled",
+  "written republishing permission evidence",
+  "active healthy source",
+]);
 
 export function getManualSyncSkipReason(
   source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">
@@ -249,6 +260,47 @@ export async function validatePublicationUrlDestinations(
       ) {
         failures.push("validated HTTPS redirect destination");
       }
+    } catch {
+      failures.push("validated HTTPS redirect destination");
+    }
+  }
+  return [...new Set(failures)];
+}
+
+async function validateDryRunUrlDestinations(
+  values: ReturnType<typeof toOpportunityValues>,
+  source: OpportunitySource,
+  context: PublicationUrlContext = {}
+) {
+  const failures: string[] = [];
+  const domains = publicationDomains(source, context);
+  for (const value of [values.canonicalUrl, values.externalApplicationUrl]) {
+    const parsed = parseHttpsUrl(value);
+    if (!parsed) continue;
+    try {
+      let current = parsed;
+      let resolved = false;
+      for (let hop = 0; hop <= 5; hop += 1) {
+        if (!domains.some(domain => hostMatchesDomain(current.hostname, domain)))
+          throw new Error("destination outside approved domains");
+        const response = await fetch(current.toString(), {
+          method: "HEAD",
+          redirect: "manual",
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get("location");
+          if (!location || hop === 5)
+            throw new Error("redirect not safely resolved");
+          current = new URL(location, current);
+          if (current.protocol !== "https:")
+            throw new Error("non-HTTPS redirect");
+          continue;
+        }
+        resolved = true;
+        break;
+      }
+      if (!resolved) throw new Error("destination not validated");
     } catch {
       failures.push("validated HTTPS redirect destination");
     }
@@ -1018,4 +1070,108 @@ export async function syncActiveOpportunitySources(options?: {
     );
   }
   return results;
+}
+
+/** Fetch a source and evaluate every deterministic publication gate without creating
+ * opportunities, organisations, sync runs, audit rows, or verification history. */
+export async function dryRunOpportunitySource(
+  source: OpportunitySource,
+  options: { maxPages?: number; pageSize?: number } = {}
+) {
+  if (source.manualOnly || source.type === "manual" || !source.connectorId)
+    throw new Error("Manual-only sources cannot be fetched by dry-run.");
+  if (!["ashby", "greenhouse", "lever"].includes(source.connectorId))
+    throw new Error(
+      "Dry-run supports Ashby, Greenhouse, or Lever only; Workopia remains manual-only and GOV.UK is not supported."
+    );
+  const connector = createConnector(
+    source.connectorId,
+    resolveConnectorConfig(
+      source.connectorId,
+      (source.connectorConfig ?? {}) as Record<string, string>
+    )
+  );
+  if (!connector)
+    throw new Error(`No connector registered for source ${source.id}`);
+  const records: CanonicalOpportunity[] = [];
+  let cursor: string | null | undefined = null;
+  let pagesFetched = 0;
+  const maxPages = Math.max(
+    1,
+    Math.min(options.maxPages ?? DRY_RUN_MAX_PAGES, DRY_RUN_MAX_PAGES)
+  );
+  const pageSize = Math.max(
+    1,
+    Math.min(options.pageSize ?? DRY_RUN_MAX_PAGE_SIZE, DRY_RUN_MAX_PAGE_SIZE)
+  );
+  while (pagesFetched < maxPages) {
+    const page = await connector.fetchOpportunities({
+      cursor,
+      pageSize,
+      maxResponseBytes: DRY_RUN_MAX_RESPONSE_BYTES,
+    });
+    if (!Array.isArray(page.items) || records.length + page.items.length > DRY_RUN_MAX_RECORDS)
+      throw new Error(`Dry-run record limit exceeded (${DRY_RUN_MAX_RECORDS}).`);
+    const pageBytes = Buffer.byteLength(JSON.stringify(page.items), "utf8");
+    if (pageBytes > DRY_RUN_MAX_RECORD_BYTES)
+      throw new Error(`Dry-run page response limit exceeded (${DRY_RUN_MAX_RECORD_BYTES} bytes).`);
+    records.push(...page.items);
+    pagesFetched += 1;
+    if (!page.hasMore || !page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  const sourceBlockers = [
+    ...(!source.isActive
+      ? ["source inactive; activation is a separate admin action"]
+      : []),
+    ...(source.reliabilityStatus !== "healthy"
+      ? ["source health is not healthy"]
+      : []),
+    ...(!source.autoPublishEnabled
+      ? ["automatic publication disabled (default-off)"]
+      : []),
+    ...(!source.rightsHolderName?.trim() ||
+    !source.permissionEvidenceReference?.trim() ||
+    !source.permissionGrantedAt ||
+    !source.republishingPermissionEvidence?.trim()
+      ? ["complete rights-holder permission evidence and grant date missing"]
+      : []),
+  ];
+  const checked: Array<{ sourceRecordId: string; title: string; wouldPublish: boolean; rejectionReasons: string[] }> = [];
+  for (let start = 0; start < records.length; start += DRY_RUN_CHECK_CONCURRENCY) {
+    const batch = records.slice(start, start + DRY_RUN_CHECK_CONCURRENCY);
+    checked.push(...await Promise.all(batch.map(async item => {
+      const values = toOpportunityValues(source.id, item, new Date());
+      const context = {
+        organisationWebsite: item.organisationWebsite,
+      };
+      const allReasons = [
+        ...automaticPublicationFailures(values, source, new Date(), context),
+        ...await validateDryRunUrlDestinations(values, source, context),
+      ];
+      const reasons = allReasons.filter(
+        reason => !DRY_RUN_SOURCE_GATE_REASONS.has(reason)
+      );
+      const uniqueReasons = [...new Set(reasons)];
+      return {
+        sourceRecordId: item.sourceRecordId,
+        title: item.title,
+        wouldPublish: uniqueReasons.length === 0 && sourceBlockers.length === 0,
+        rejectionReasons: uniqueReasons,
+      };
+    })));
+  }
+  const eligibleIfSourceGatesClearedCount = checked.filter(
+    item => item.rejectionReasons.length === 0
+  ).length;
+  return {
+    sourceId: source.id,
+    fetchedCount: records.length,
+    pagesFetched,
+    eligibleIfSourceGatesClearedCount,
+    wouldPublishCount:
+      sourceBlockers.length === 0 ? eligibleIfSourceGatesClearedCount : 0,
+    sourceBlockers,
+    records: checked,
+  };
 }

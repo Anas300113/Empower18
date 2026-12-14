@@ -1165,6 +1165,52 @@ export async function createSource(
     return created;
   });
 }
+export async function activateSource(actorUserId: string, id: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [source] = await tx
+      .select()
+      .from(opportunitySources)
+      .where(eq(opportunitySources.id, id))
+      .limit(1);
+    if (!source) throw new Error("Source not found");
+    if (
+      !source.rightsHolderName?.trim() ||
+      !source.permissionEvidenceReference?.trim() ||
+      !source.permissionGrantedAt
+    )
+      throw new Error(
+        "Source requires rights-holder permission evidence before activation"
+      );
+    if (
+      !source.approvedDomains?.length ||
+      !source.approvedRecruitmentProviderDomains?.length
+    )
+      throw new Error(
+        "Both approved canonical and application domains are required before activation"
+      );
+    const [activated] = await tx
+      .update(opportunitySources)
+      .set({ isActive: true, updatedAt: new Date() })
+      .where(eq(opportunitySources.id, id))
+      .returning();
+    await writeAudit(
+      tx,
+      actorUserId,
+      "source.activated",
+      "opportunity_source",
+      id,
+      {
+        rightsHolderName: source.rightsHolderName,
+        permissionGrantedAt: source.permissionGrantedAt,
+        permissionEvidenceReference: source.permissionEvidenceReference,
+      }
+    );
+    return activated;
+  });
+}
+
 export async function updateSource(
   actorUserId: string,
   id: string,

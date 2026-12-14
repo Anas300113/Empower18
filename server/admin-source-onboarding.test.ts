@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ADMIN_USER, STUDENT_A } from "./_tests/helpers/fixtures";
+import { makeContext } from "./_tests/helpers/context";
+
+const mocks = vi.hoisted(() => ({
+  createSource: vi.fn(),
+  activateSource: vi.fn(),
+}));
+
+vi.mock("./db/opportunities", async importOriginal => ({
+  ...(await importOriginal<typeof import("./db/opportunities")>()),
+  createSource: mocks.createSource,
+  activateSource: mocks.activateSource,
+}));
+
+import { appRouter } from "./routers";
+
+const validOnboardingInput = {
+  name: "Example employer",
+  provider: "ashby" as const,
+  boardName: "example-board",
+  rightsHolderName: "Example Employer Ltd",
+  permissionEvidenceReference: "https://evidence.example/permission",
+  permissionGrantedAt: new Date("2026-01-01T00:00:00.000Z"),
+  approvedCanonicalDomains: ["jobs.example.org"],
+  approvedApplicationDomains: ["apply.example.org"],
+};
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("admin source onboarding", () => {
+  it("creates a per-board source inactive with automatic publication disabled", async () => {
+    mocks.createSource.mockResolvedValue({ id: "source-id" });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await caller.admin.sources.onboard(validOnboardingInput);
+
+    expect(mocks.createSource).toHaveBeenCalledWith(
+      ADMIN_USER.id,
+      expect.objectContaining({
+        connectorId: "ashby",
+        connectorConfig: { boardName: "example-board" },
+        rightsHolderName: "Example Employer Ltd",
+        permissionEvidenceReference: validOnboardingInput.permissionEvidenceReference,
+        permissionGrantedAt: validOnboardingInput.permissionGrantedAt,
+        approvedDomains: ["jobs.example.org"],
+        approvedRecruitmentProviderDomains: ["apply.example.org"],
+        autoPublishEnabled: false,
+        isActive: false,
+        reliabilityStatus: "unknown",
+      })
+    );
+  });
+
+  it("rejects non-HTTPS/non-path evidence references", async () => {
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.onboard({
+        ...validOnboardingInput,
+        permissionEvidenceReference: "just a note, not a reference",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.createSource).not.toHaveBeenCalled();
+  });
+
+  it("rejects IP-literal allowlist entries", async () => {
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.onboard({
+        ...validOnboardingInput,
+        approvedCanonicalDomains: ["127.0.0.1"],
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.createSource).not.toHaveBeenCalled();
+  });
+
+  it("defaults generic source creation to inactive", async () => {
+    mocks.createSource.mockResolvedValue({ id: "source-id" });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await caller.admin.sources.create({
+      name: "Example legacy source",
+      type: "api",
+      connectorId: "lever",
+    });
+
+    expect(mocks.createSource).toHaveBeenCalledWith(
+      ADMIN_USER.id,
+      expect.objectContaining({ isActive: false })
+    );
+  });
+
+  it("denies students before source onboarding can create a record", async () => {
+    const caller = appRouter.createCaller(makeContext(STUDENT_A));
+
+    await expect(
+      caller.admin.sources.onboard(validOnboardingInput)
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.createSource).not.toHaveBeenCalled();
+  });
+});
