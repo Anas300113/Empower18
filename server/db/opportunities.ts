@@ -1147,6 +1147,8 @@ export async function createSource(
   return db.transaction(async tx => {
     if (input.type === "manual" && input.connectorId)
       throw new Error("Manual sources cannot have an automated connector");
+    if (input.connectorId === "workopia" && input.manualOnly === false)
+      throw new Error("Workopia sources must be manual-only");
     const [created] = await tx
       .insert(opportunitySources)
       .values({
@@ -1175,6 +1177,8 @@ export async function activateSource(actorUserId: string, id: string) {
       .where(eq(opportunitySources.id, id))
       .limit(1);
     if (!source) throw new Error("Source not found");
+    if (source.connectorId === "workopia" && source.manualOnly !== true)
+      throw new Error("Workopia sources must be manual-only before activation");
     if (
       !source.rightsHolderName?.trim() ||
       !source.permissionEvidenceReference?.trim() ||

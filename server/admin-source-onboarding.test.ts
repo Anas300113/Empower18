@@ -94,6 +94,35 @@ describe("admin source onboarding", () => {
     );
   });
 
+  it("rejects generic Workopia source creation when manual-only is false", async () => {
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.create({
+        name: "Workopia listings",
+        type: "api",
+        connectorId: "workopia",
+        manualOnly: false,
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.createSource).not.toHaveBeenCalled();
+  });
+
+  it("routes Workopia activation requests through the guarded activation operation", async () => {
+    mocks.activateSource.mockRejectedValue(
+      new Error("Workopia sources must be manual-only before activation")
+    );
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.activate({ id: "00000000-0000-4000-8000-000000000001" })
+    ).rejects.toThrow("Workopia sources must be manual-only before activation");
+    expect(mocks.activateSource).toHaveBeenCalledWith(
+      ADMIN_USER.id,
+      "00000000-0000-4000-8000-000000000001"
+    );
+  });
+
   it("denies students before source onboarding can create a record", async () => {
     const caller = appRouter.createCaller(makeContext(STUDENT_A));
 

@@ -543,6 +543,11 @@ export const adminRouter = router({
           code: "BAD_REQUEST",
           message: "Manual sources cannot have an automated connector.",
         });
+      if (input.connectorId === "workopia" && input.manualOnly === false)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Workopia sources must be manual-only.",
+        });
       if (input.isActive)
         throw new TRPCError({
           code: "BAD_REQUEST",
