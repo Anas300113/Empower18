@@ -287,7 +287,7 @@ describeWithDatabase("automatic publication ingestion", () => {
       expect(await getPublishedOpportunity(eligible!.id)).toBeNull();
       expect((await getPublicCatalogueSummary()).total).toBe(0);
       const savedListing = await listSavedOpportunities(userId);
-      expect(savedListing[0]?.availability).toBe("source_unavailable");
+      expect(savedListing[0]?.availability).toBe("unavailable");
       await closeDb();
     } finally {
       process.env.DATABASE_URL = previousDatabaseUrl;
