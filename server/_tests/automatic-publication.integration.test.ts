@@ -26,8 +26,8 @@ describeWithDatabase("automatic publication ingestion", () => {
     const disposable = await createDisposableDatabase();
     const previousDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = disposable.databaseUrl;
-      const sourceId = randomUUID();
-      const userId = randomUUID();
+    const sourceId = randomUUID();
+    const userId = randomUUID();
 
     try {
       await disposable.sql.unsafe(`
@@ -120,9 +120,8 @@ describeWithDatabase("automatic publication ingestion", () => {
       );
 
       const { getDb, closeDb } = await import("../db");
-      const { opportunitySources, opportunities, savedOpportunities } = await import(
-        "../../drizzle/schema"
-      );
+      const { opportunitySources, opportunities, savedOpportunities } =
+        await import("../../drizzle/schema");
       const { syncOpportunitySource } = await import(
         "../_core/connectors/ingestion"
       );
@@ -237,6 +236,44 @@ describeWithDatabase("automatic publication ingestion", () => {
         new Date(String(renewed.next_review_at)).getTime()
       ).toBeGreaterThan(Date.now());
       expect(renewed.auto_published_at).not.toBeNull();
+
+      const { suppressOpportunityForTakedown } = await import(
+        "../db/opportunities"
+      );
+      const beforeTakedown = eligible!.description;
+      const suppressed = await suppressOpportunityForTakedown(
+        userId,
+        eligible!.id,
+        "Rights-holder removal request received."
+      );
+      expect(suppressed.takedownSuppressedAt).toBeInstanceOf(Date);
+      expect(suppressed).toMatchObject({
+        status: "closed",
+        isPublished: false,
+      });
+
+      // The source continues returning the same record; it must remain closed
+      // and suppressed rather than resetting to pending_review or publishing.
+      const afterTakedownSync = await syncOpportunitySource(
+        source,
+        "greenhouse"
+      );
+      expect(afterTakedownSync.status).toBe("success");
+      expect(afterTakedownSync.skippedCount).toBeGreaterThanOrEqual(1);
+      const [afterTakedown] = await disposable.sql`
+        SELECT status, is_published, takedown_suppressed_at,
+               takedown_suppression_reason, description
+        FROM public.opportunities
+        WHERE id = ${eligible!.id}
+      `;
+      expect(afterTakedown).toMatchObject({
+        status: "closed",
+        is_published: false,
+        takedown_suppression_reason: "Rights-holder removal request received.",
+        description: beforeTakedown,
+      });
+      expect(afterTakedown.takedown_suppressed_at).not.toBeNull();
+      expect(await getPublishedOpportunity(eligible!.id)).toBeNull();
 
       await disposable.sql`
         UPDATE public.opportunity_sources
