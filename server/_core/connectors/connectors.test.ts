@@ -376,6 +376,37 @@ describe("opportunity connector API contracts", () => {
     });
   });
 
+  it("nulls both Greenhouse coordinates when metadata contains only one coordinate", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 78,
+                title: "Engineering apprentice",
+                absolute_url: "https://boards.greenhouse.io/example/jobs/78",
+                content: "Role details",
+                location: { name: "Birmingham" },
+                updated_at: "2026-12-01T10:00:00Z",
+                metadata: { workplaceLatitude: 52.4862 },
+              },
+            ],
+          })
+        )
+      )
+    );
+
+    const result = await new GreenhouseConnector({
+      boardToken: "example",
+    }).fetchOpportunities();
+    expect(result.items[0]).toMatchObject({
+      workplaceLatitude: null,
+      workplaceLongitude: null,
+    });
+  });
+
   it("filters unlisted Ashby jobs and uses the public GET contract", async () => {
     const request = vi.fn().mockResolvedValue(
       new Response(

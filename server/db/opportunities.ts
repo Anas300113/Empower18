@@ -243,7 +243,6 @@ export async function listPublishedOpportunities(
   if (filters.area === "near_me") {
     if (filters.homeDistrict)
       conditions.push(eq(opportunities.district, filters.homeDistrict));
-    else conditions.push(sql`false`);
   }
   if (filters.area === "west_midlands")
     conditions.push(

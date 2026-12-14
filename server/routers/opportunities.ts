@@ -14,6 +14,7 @@ import {
   WARWICKSHIRE_DISTRICTS,
 } from "../db/opportunities";
 import { getStudentProfileByUserId } from "../db/profile";
+import { isRealOnboardingDistrict } from "@shared/onboarding";
 
 const opportunityType = z.enum(["apprenticeship", "internship", "traineeship", "part_time", "full_time", "volunteering", "work_experience"]);
 const listInput = z.object({
@@ -45,7 +46,9 @@ export const opportunitiesRouter = router({
         : null;
     return listPublishedOpportunities({
       ...input,
-      homeDistrict: student?.district ?? undefined,
+      homeDistrict: isRealOnboardingDistrict(student?.district)
+        ? student!.district!
+        : undefined,
       travelDistancePreference: travelPreference,
       happyToRelocate: student?.happyToRelocate ?? false,
     });

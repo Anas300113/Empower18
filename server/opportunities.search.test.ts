@@ -6,6 +6,7 @@ import {
   updateOpportunitySearch,
   type OpportunityFilterOptions,
 } from "@shared/opportunity-search";
+import { isRealOnboardingDistrict } from "@shared/onboarding";
 
 const options: OpportunityFilterOptions = {
   districts: ["Warwick", "Rugby"],
@@ -15,6 +16,13 @@ const options: OpportunityFilterOptions = {
 };
 
 describe("Explore URL state", () => {
+  it("does not treat onboarding sentinel choices as real districts", () => {
+    expect(isRealOnboardingDistrict("Outside Warwickshire")).toBe(false);
+    expect(isRealOnboardingDistrict("Prefer not to say")).toBe(false);
+    expect(isRealOnboardingDistrict("Warwick")).toBe(true);
+    expect(isRealOnboardingDistrict(undefined)).toBe(false);
+  });
+
   it("parses valid filters and preserves unrelated campaign parameters", () => {
     const parsed = parseOpportunitySearch(
       "?utm_source=school&q=%20engineer%20&route=Apprenticeship&category=Apprenticeship&type=apprenticeship&district=Warwick&sort=newest&page=3",
