@@ -303,7 +303,10 @@ export const opportunitySources = pgTable(
     republishingPermissionEvidence: text("republishing_permission_evidence"),
     rightsHolderName: varchar("rights_holder_name", { length: 255 }),
     permissionEvidenceReference: text("permission_evidence_reference"),
-    permissionGrantedAt: timestamp("permission_granted_at", { mode: "date" }),
+    permissionGrantedAt: timestamp("permission_granted_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
     autoPublishEnabled: boolean("auto_publish_enabled")
       .notNull()
       .default(false),

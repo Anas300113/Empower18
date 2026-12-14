@@ -577,17 +577,44 @@ export const adminRouter = router({
             code: "BAD_REQUEST",
             message: "Manual sources cannot have an automated connector.",
           });
-        if (input.changes.manualOnly === false) {
-          const before =
-            input.changes.connectorId === undefined
-              ? await getSource(input.id)
-              : null;
-          if ((input.changes.connectorId ?? before?.connectorId) === "workopia")
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message: "Workopia sources must be manual-only.",
-            });
-        }
+        if (
+          input.changes.connectorId === "workopia" &&
+          input.changes.manualOnly === false
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia sources must be manual-only.",
+          });
+        const before = await getSource(input.id);
+        if (!before)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Source not found",
+          });
+        const resultingType = input.changes.type ?? before.type;
+        const resultingConnectorId =
+          input.changes.connectorId === undefined
+            ? before.connectorId
+            : input.changes.connectorId;
+        const resultingManualOnly =
+          input.changes.manualOnly ??
+          (input.changes.type !== undefined ||
+          input.changes.connectorId !== undefined
+            ? resultingType === "manual" || resultingConnectorId == null
+            : before.manualOnly);
+        if (resultingType === "manual" && resultingConnectorId)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Manual sources cannot have an automated connector.",
+          });
+        if (
+          resultingConnectorId === "workopia" &&
+          resultingManualOnly !== true
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia sources must be manual-only.",
+          });
         return updateSource(ctx.user.id, input.id, input.changes as any);
       }),
   }),

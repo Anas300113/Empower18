@@ -137,6 +137,42 @@ describe("admin source onboarding", () => {
     expect(mocks.updateSource).not.toHaveBeenCalled();
   });
 
+  it("rejects connectorId-only updates that would leave Workopia non-manual-only", async () => {
+    mocks.getSource.mockResolvedValue({
+      type: "api",
+      connectorId: "workopia",
+      manualOnly: true,
+    });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.update({
+        id: "00000000-0000-4000-8000-000000000001",
+        changes: { connectorId: "workopia" },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.updateSource).not.toHaveBeenCalled();
+  });
+
+  it("preserves ordinary partial-update behavior for other providers", async () => {
+    const before = { type: "api", connectorId: "greenhouse", manualOnly: false };
+    mocks.getSource.mockResolvedValue(before);
+    mocks.updateSource.mockResolvedValue({ ...before, connectorId: "ashby" });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await expect(
+      caller.admin.sources.update({
+        id: "00000000-0000-4000-8000-000000000001",
+        changes: { connectorId: "ashby" },
+      })
+    ).resolves.toEqual({ ...before, connectorId: "ashby" });
+    expect(mocks.updateSource).toHaveBeenCalledWith(
+      ADMIN_USER.id,
+      "00000000-0000-4000-8000-000000000001",
+      { connectorId: "ashby" }
+    );
+  });
+
   it("routes Workopia activation requests through the guarded activation operation", async () => {
     mocks.activateSource.mockRejectedValue(
       new Error("Workopia sources must be manual-only before activation")

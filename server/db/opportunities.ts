@@ -1236,7 +1236,15 @@ export async function updateSource(
       throw new Error("Manual sources cannot have an automated connector");
     const resultingConnectorId =
       input.connectorId === undefined ? before.connectorId : input.connectorId;
-    if (resultingConnectorId === "workopia" && input.manualOnly === false)
+    const resultingType = input.type ?? before.type;
+    const resultingManualOnly =
+      input.manualOnly ??
+      (input.type !== undefined || input.connectorId !== undefined
+        ? resultingType === "manual" || resultingConnectorId == null
+        : before.manualOnly);
+    if (resultingType === "manual" && resultingConnectorId)
+      throw new Error("Manual sources cannot have an automated connector");
+    if (resultingConnectorId === "workopia" && resultingManualOnly !== true)
       throw new Error("Workopia sources must be manual-only");
     const mergedInput = {
       ...input,
