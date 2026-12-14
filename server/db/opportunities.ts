@@ -253,7 +253,15 @@ export async function listPublishedOpportunities(
       ) as any
     );
   if (filters.area === "uk")
-    conditions.push(eq(opportunities.countryCode, "GB"));
+    conditions.push(
+      or(
+        eq(opportunities.countryCode, "GB"),
+        and(
+          isNull(opportunities.countryCode),
+          inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)
+        )
+      ) as any
+    );
   if (filters.area === "remote")
     conditions.push(eq(opportunities.isRemoteEligible, true));
   if (filters.category)
@@ -619,6 +627,11 @@ const MATERIAL_OPPORTUNITY_FIELDS = [
   "route",
   "location",
   "district",
+  "townCity",
+  "region",
+  "countryCode",
+  "workplaceLatitude",
+  "workplaceLongitude",
   "deliveryMethod",
   "isRemoteEligible",
   "minAge",
@@ -979,7 +992,13 @@ export async function transitionOpportunity(
         `Invalid opportunity transition: ${before.status} -> ${to}`
       );
     if (to === "published") {
-      if (!hasUkLocationOrRemoteEligibility(before.countryCode, before.isRemoteEligible)) {
+      if (
+        !hasUkLocationOrRemoteEligibility(
+          before.countryCode,
+          before.isRemoteEligible,
+          before.district
+        )
+      ) {
         throw new PublicationValidationError(
           "Cannot publish without a valid UK location or remote eligibility"
         );

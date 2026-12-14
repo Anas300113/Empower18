@@ -199,7 +199,8 @@ function assertPublishable(opportunity: any) {
   if (
     !hasUkLocationOrRemoteEligibility(
       opportunity.countryCode,
-      opportunity.isRemoteEligible
+      opportunity.isRemoteEligible,
+      opportunity.district
     )
   )
     failures.push("valid UK location or remote eligibility");

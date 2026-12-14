@@ -302,7 +302,13 @@ export function automaticPublicationFailures(
         : "HTTPS application URL on an approved domain"
     );
   }
-  if (!hasUkLocationOrRemoteEligibility(values.countryCode, values.isRemoteEligible))
+  if (
+    !hasUkLocationOrRemoteEligibility(
+      values.countryCode,
+      values.isRemoteEligible,
+      values.district
+    )
+  )
     failures.push("valid UK location or remote eligibility");
   if (
     values.minAge == null ||
