@@ -176,6 +176,13 @@
       "when": 1797033600000,
       "tag": "0024_disable_student_email_preferences",
       "breakpoints": false
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797272738522,
+      "tag": "0025_uk_wide_location_and_travel_preferences",
+      "breakpoints": false
     }
   ]
 }

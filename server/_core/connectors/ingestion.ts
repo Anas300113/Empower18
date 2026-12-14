@@ -9,6 +9,7 @@ import {
   type OpportunitySource,
 } from "../../../drizzle/schema";
 import type { CanonicalOpportunity, SyncResult, SyncOptions } from "./base";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { createConnector, resolveConnectorConfig } from "./registry";
 import { getDb } from "../../db";
 import {
@@ -105,6 +106,13 @@ function toOpportunityValues(
     status: "draft" as const,
     location: item.location ?? null,
     district: item.district ?? null,
+    townCity: item.townCity?.trim() || null,
+    region: item.region?.trim() || null,
+    countryCode: item.countryCode?.trim().toUpperCase() || null,
+    workplaceLatitude:
+      item.workplaceLatitude == null ? null : String(item.workplaceLatitude),
+    workplaceLongitude:
+      item.workplaceLongitude == null ? null : String(item.workplaceLongitude),
     deliveryMethod: item.deliveryMethod ?? null,
     isRemoteEligible: item.isRemoteEligible ?? false,
     minAge: item.minAge ?? null,
@@ -294,11 +302,8 @@ export function automaticPublicationFailures(
         : "HTTPS application URL on an approved domain"
     );
   }
-  if (
-    (!values.district || !WARWICKSHIRE_DISTRICTS.has(values.district)) &&
-    !values.isRemoteEligible
-  )
-    failures.push("Warwickshire district or remote eligibility");
+  if (!hasUkLocationOrRemoteEligibility(values.countryCode, values.isRemoteEligible))
+    failures.push("valid UK location or remote eligibility");
   if (
     values.minAge == null ||
     values.maxAge == null ||
@@ -328,6 +333,11 @@ function materiallyChanged(
     "route",
     "location",
     "district",
+    "townCity",
+    "region",
+    "countryCode",
+    "workplaceLatitude",
+    "workplaceLongitude",
     "deliveryMethod",
     "isRemoteEligible",
     "minAge",

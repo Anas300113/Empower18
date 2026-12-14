@@ -159,6 +159,7 @@ export class LeverConnector implements OpportunityConnector {
       const description = stripHtml(rawDescription);
       const organisation =
         posting.categories?.department || posting.categories?.team || null;
+      const location = posting.location ?? posting.categories?.location ?? null;
 
       return {
         sourceRecordId: posting.id,
@@ -170,10 +171,12 @@ export class LeverConnector implements OpportunityConnector {
         type: mapLeverType(posting),
         category: null,
         route: null,
-        location: posting.location ?? posting.categories?.location ?? null,
+        location,
         district: null,
         deliveryMethod: null,
-        isRemoteEligible: false,
+        isRemoteEligible:
+          /\bremote\b/i.test(location ?? "") &&
+          !/\bhybrid\b/i.test(location ?? ""),
         minAge: null,
         maxAge: null,
         educationRequirements: null,

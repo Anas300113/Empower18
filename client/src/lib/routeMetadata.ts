@@ -97,7 +97,7 @@ export function applyWorkspaceMetadata(path: string) {
     applyRouteMetadata({
       title: "Find your next step after school | Empower18",
       description:
-        "Explore current opportunities and practical support for your next step after school in Warwickshire.",
+        "Explore current UK opportunities and practical support for your next step after school.",
       canonicalPath: "/",
       indexable: true,
     });
@@ -107,7 +107,7 @@ export function applyWorkspaceMetadata(path: string) {
     applyRouteMetadata({
       title: "Explore published opportunities | Empower18",
       description:
-        "Search and filter current, reviewed opportunities across Warwickshire, with original listing links and source details.",
+        "Search and filter current, reviewed opportunities across the UK, with original listing links and source details.",
       canonicalPath: "/app/explore",
       indexable: true,
     });

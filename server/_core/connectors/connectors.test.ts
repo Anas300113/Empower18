@@ -31,6 +31,7 @@ describe("opportunity connector API contracts", () => {
       canonicalUrl: "https://jobs.acme.example/jobs/1",
       externalApplicationUrl: "https://careers.acme.example/apply/1",
       district: "Warwick",
+      countryCode: "GB",
       isRemoteEligible: false,
       minAge: 16,
       maxAge: 18,
@@ -45,6 +46,46 @@ describe("opportunity connector API contracts", () => {
         new Date("2026-12-05T12:00:00.000Z")
       )
     ).toEqual([]);
+  });
+
+  it("allows an explicitly UK-classified listing outside Warwickshire and rejects non-UK", () => {
+    const source = {
+      autoPublishEnabled: true,
+      republishingPermissionEvidence: "Official terms permit reuse.",
+      isActive: true,
+      reliabilityStatus: "healthy",
+      approvedDomains: ["acme.example"],
+      approvedRecruitmentProviderDomains: [],
+    } as any;
+    const listing = {
+      title: "London apprenticeship",
+      description: "A suitable role.",
+      canonicalUrl: "https://jobs.acme.example/2",
+      externalApplicationUrl: "https://jobs.acme.example/apply/2",
+      location: "London",
+      countryCode: "GB",
+      district: null,
+      isRemoteEligible: false,
+      minAge: 16,
+      maxAge: 18,
+      applicationDeadlineAt: new Date("2027-01-05T12:00:00Z"),
+      expiresAt: null,
+      classificationNeedsReview: false,
+    } as any;
+    expect(
+      automaticPublicationFailures(
+        listing,
+        source,
+        new Date("2026-12-05T12:00:00Z")
+      )
+    ).toEqual([]);
+    expect(
+      automaticPublicationFailures(
+        { ...listing, countryCode: "US" },
+        source,
+        new Date("2026-12-05T12:00:00Z")
+      )
+    ).toContain("valid UK location or remote eligibility");
   });
 
   it("keeps records out of automatic publication when permission or URLs are missing", () => {
@@ -175,7 +216,11 @@ describe("opportunity connector API contracts", () => {
       organisationName: "Example Ltd",
       salaryMin: 25000,
       requiredSkills: ["Python", "SQL"],
+      location: "London",
+      isRemoteEligible: false,
     });
+    expect(result.items[0].townCity).toBeUndefined();
+    expect(result.items[0].countryCode).toBeUndefined();
     expect(result.items[0].applicationOpensAt).toBeNull();
     expect(request).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -217,6 +262,47 @@ describe("opportunity connector API contracts", () => {
     });
   });
 
+  it("treats only an explicit Workopia Remote location as remote eligible", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            meta: {},
+            listings: [
+              {
+                id: "hybrid-role",
+                company_name: "Example Ltd",
+                title: "Apprentice",
+                location: "Hybrid - Manchester",
+                active: true,
+                url: "https://workopia.io/jobs/hybrid-role",
+              },
+              {
+                id: "remote-role",
+                company_name: "Example Ltd",
+                title: "Apprentice",
+                location: "Remote - UK",
+                active: true,
+                url: "https://workopia.io/jobs/remote-role",
+              },
+            ],
+          })
+        )
+      )
+    );
+
+    const result = await new WorkopiaConnector().fetchOpportunities();
+    expect(result.items.map(item => item.isRemoteEligible)).toEqual([
+      false,
+      true,
+    ]);
+    expect(result.items.map(item => item.countryCode)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("rejects Workopia listings outside the approved jobs host and path", async () => {
     vi.stubGlobal(
       "fetch",
@@ -246,6 +332,48 @@ describe("opportunity connector API contracts", () => {
     expect(() => new AshbyConnector({})).toThrow("ASHBY_BOARD_NAME");
     expect(() => new LeverConnector({})).toThrow("LEVER_COMPANY");
     expect(() => new GovUkConnector({})).toThrow("GOVUK_API_KEY");
+  });
+
+  it("maps Greenhouse location metadata without inferring it from display text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 77,
+                title: "Engineering apprentice",
+                absolute_url: "https://boards.greenhouse.io/example/jobs/77",
+                content: "Role details",
+                location: { name: "Birmingham" },
+                updated_at: "2026-12-01T10:00:00Z",
+                metadata: {
+                  townCity: "Birmingham",
+                  region: "West Midlands",
+                  countryCode: "GB",
+                  workplaceLatitude: 52.4862,
+                  workplaceLongitude: -1.8904,
+                },
+              },
+            ],
+          })
+        )
+      )
+    );
+
+    const result = await new GreenhouseConnector({
+      boardToken: "example",
+    }).fetchOpportunities();
+    expect(result.items[0]).toMatchObject({
+      location: "Birmingham",
+      townCity: "Birmingham",
+      region: "West Midlands",
+      countryCode: "GB",
+      workplaceLatitude: 52.4862,
+      workplaceLongitude: -1.8904,
+      isRemoteEligible: false,
+    });
   });
 
   it("filters unlisted Ashby jobs and uses the public GET contract", async () => {
@@ -297,7 +425,7 @@ describe("opportunity connector API contracts", () => {
             descriptionPlain: "Description",
             description: null,
             categories: null,
-            location: null,
+            location: "Remote - UK",
             applyUrl: "https://jobs.example/apply",
             updatedAt: null,
             createdAt: null,
@@ -320,6 +448,8 @@ describe("opportunity connector API contracts", () => {
     expect(url.searchParams.get("limit")).toBe("1");
     expect(result.hasMore).toBe(true);
     expect(result.nextCursor).toBe("51");
+    expect(result.items[0].isRemoteEligible).toBe(true);
+    expect(result.items[0].countryCode).toBeUndefined();
   });
 
   it("sends GOV.UK API v2 authentication and version headers", async () => {

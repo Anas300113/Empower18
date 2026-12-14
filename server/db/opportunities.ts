@@ -33,6 +33,7 @@ import {
   type Organisation,
 } from "../../drizzle/schema";
 import { getDb } from "./index";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 
 const WARWICKSHIRE_DISTRICTS = [
   "North Warwickshire",
@@ -63,6 +64,10 @@ export const OPPORTUNITY_CATEGORIES = [
 export type OpportunityListFilters = {
   search?: string;
   district?: string;
+  area?: "near_me" | "west_midlands" | "uk" | "remote";
+  homeDistrict?: string;
+  travelDistancePreference?: "nearby" | "regional" | "anywhere" | null;
+  happyToRelocate?: boolean;
   type?: Opportunity["type"];
   category?: string;
   routes?: string[];
@@ -74,7 +79,7 @@ export type OpportunityListFilters = {
   closingBefore?: Date;
   page?: number;
   pageSize?: number;
-  sort?: "closing_soonest" | "newest" | "title";
+  sort?: "closing_soonest" | "newest" | "title" | "travel";
 };
 
 export class PublicationValidationError extends Error {}
@@ -124,6 +129,10 @@ export async function getPublicCatalogueSummary(now = new Date()) {
         organisationName: organisations.name,
         location: opportunities.location,
         district: opportunities.district,
+        townCity: opportunities.townCity,
+        region: opportunities.region,
+        countryCode: opportunities.countryCode,
+        isRemoteEligible: opportunities.isRemoteEligible,
         minAge: opportunities.minAge,
         maxAge: opportunities.maxAge,
         applicationDeadlineAt: opportunities.applicationDeadlineAt,
@@ -170,7 +179,12 @@ function sourceActiveCondition() {
   );
 }
 
-function listOrder(sort: OpportunityListFilters["sort"]) {
+function listOrder(
+  sort: OpportunityListFilters["sort"],
+  homeDistrict?: string,
+  travelDistancePreference?: OpportunityListFilters["travelDistancePreference"],
+  happyToRelocate?: boolean
+) {
   if (sort === "newest")
     return [
       desc(opportunities.publishedAt),
@@ -178,6 +192,12 @@ function listOrder(sort: OpportunityListFilters["sort"]) {
     ] as const;
   if (sort === "title")
     return [asc(opportunities.title), asc(opportunities.id)] as const;
+  if (sort === "travel")
+    return [
+      sql`CASE WHEN ${homeDistrict ? sql`${opportunities.district} = ${homeDistrict}` : sql`false`} THEN 0 WHEN lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%' OR ${inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)} THEN ${travelDistancePreference === "anywhere" ? 2 : 1} WHEN ${opportunities.countryCode} = 'GB' THEN ${travelDistancePreference === "anywhere" ? 1 : 2} WHEN ${opportunities.isRemoteEligible} THEN ${happyToRelocate ? 2 : 3} ELSE 4 END`,
+      asc(opportunities.title),
+      asc(opportunities.id),
+    ] as const;
   return [
     asc(opportunities.applicationDeadlineAt),
     desc(opportunities.publishedAt),
@@ -220,6 +240,22 @@ export async function listPublishedOpportunities(
   if (filters.district)
     conditions.push(eq(opportunities.district, filters.district));
   if (filters.type) conditions.push(eq(opportunities.type, filters.type));
+  if (filters.area === "near_me") {
+    if (filters.homeDistrict)
+      conditions.push(eq(opportunities.district, filters.homeDistrict));
+    else conditions.push(sql`false`);
+  }
+  if (filters.area === "west_midlands")
+    conditions.push(
+      or(
+        sql`lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%'`,
+        inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)
+      ) as any
+    );
+  if (filters.area === "uk")
+    conditions.push(eq(opportunities.countryCode, "GB"));
+  if (filters.area === "remote")
+    conditions.push(eq(opportunities.isRemoteEligible, true));
   if (filters.category)
     conditions.push(eq(opportunities.category, filters.category));
   if (filters.minAge !== undefined)
@@ -266,7 +302,14 @@ export async function listPublishedOpportunities(
         eq(opportunitySources.id, opportunities.sourceId)
       )
       .where(where)
-      .orderBy(...listOrder(filters.sort))
+      .orderBy(
+        ...listOrder(
+          filters.sort,
+          filters.homeDistrict,
+          filters.travelDistancePreference,
+          filters.happyToRelocate
+        )
+      )
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db
@@ -936,6 +979,11 @@ export async function transitionOpportunity(
         `Invalid opportunity transition: ${before.status} -> ${to}`
       );
     if (to === "published") {
+      if (!hasUkLocationOrRemoteEligibility(before.countryCode, before.isRemoteEligible)) {
+        throw new PublicationValidationError(
+          "Cannot publish without a valid UK location or remote eligibility"
+        );
+      }
       if (!before.sourceId) {
         throw new PublicationValidationError(
           "Cannot publish without an active source record"

@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
@@ -23,7 +24,6 @@ import {
   updateOrganisation,
   verifyOpportunity,
   updateSource,
-  WARWICKSHIRE_DISTRICTS,
 } from "../db/opportunities";
 
 const opportunityType = z.enum([
@@ -77,6 +77,11 @@ const opportunityFields = z.object({
   route: z.string().trim().max(64).nullable().optional(),
   location: z.string().trim().max(255).nullable().optional(),
   district: z.string().trim().max(64).nullable().optional(),
+  townCity: z.string().trim().max(120).nullable().optional(),
+  region: z.string().trim().max(120).nullable().optional(),
+  countryCode: z.string().trim().length(2).transform(value => value.toUpperCase()).nullable().optional(),
+  workplaceLatitude: z.number().min(-90).max(90).nullable().optional(),
+  workplaceLongitude: z.number().min(-180).max(180).nullable().optional(),
   deliveryMethod: z.string().trim().max(32).nullable().optional(),
   isRemoteEligible: z.boolean().default(false),
   minAge: z.number().int().min(13).max(100).nullable().optional(),
@@ -192,13 +197,12 @@ function assertPublishable(opportunity: any) {
     failures.push("title and description");
   if (!opportunity.type) failures.push("opportunity type");
   if (
-    (!opportunity.district ||
-      !WARWICKSHIRE_DISTRICTS.includes(
-        opportunity.district as (typeof WARWICKSHIRE_DISTRICTS)[number]
-      )) &&
-    !opportunity.isRemoteEligible
+    !hasUkLocationOrRemoteEligibility(
+      opportunity.countryCode,
+      opportunity.isRemoteEligible
+    )
   )
-    failures.push("recognised district or remote delivery");
+    failures.push("valid UK location or remote eligibility");
   if (!opportunity.sourceId || !opportunity.canonicalUrl)
     failures.push("official source and canonical URL");
   if (!opportunity.sourceActive) failures.push("active source record");

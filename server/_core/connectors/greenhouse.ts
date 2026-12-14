@@ -183,8 +183,23 @@ export class GreenhouseConnector implements OpportunityConnector {
         location,
         district:
           typeof metadata.district === "string" ? metadata.district : null,
+        townCity: typeof metadata.townCity === "string" ? metadata.townCity : null,
+        region: typeof metadata.region === "string" ? metadata.region : null,
+        countryCode:
+          typeof metadata.countryCode === "string" ? metadata.countryCode : null,
+        workplaceLatitude:
+          typeof metadata.workplaceLatitude === "number"
+            ? metadata.workplaceLatitude
+            : null,
+        workplaceLongitude:
+          typeof metadata.workplaceLongitude === "number"
+            ? metadata.workplaceLongitude
+            : null,
         deliveryMethod: null,
-        isRemoteEligible: false,
+        isRemoteEligible:
+          metadata.isRemoteEligible === true ||
+          (/\bremote\b/i.test(location ?? "") &&
+            !/\bhybrid\b/i.test(location ?? "")),
         minAge: typeof metadata.minAge === "number" ? metadata.minAge : null,
         maxAge: typeof metadata.maxAge === "number" ? metadata.maxAge : null,
         educationRequirements: null,

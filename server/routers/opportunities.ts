@@ -19,6 +19,7 @@ const opportunityType = z.enum(["apprenticeship", "internship", "traineeship", "
 const listInput = z.object({
   search: z.string().trim().max(120).optional(),
   district: z.enum(WARWICKSHIRE_DISTRICTS).optional(),
+  area: z.enum(["near_me", "west_midlands", "uk", "remote"]).optional(),
   type: opportunityType.optional(),
   category: z.string().trim().max(64).optional(),
   minAge: z.number().int().min(13).max(100).optional(),
@@ -29,12 +30,26 @@ const listInput = z.object({
   closingBefore: z.coerce.date().optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(50).default(20),
-  sort: z.enum(["closing_soonest", "newest", "title"]).default("closing_soonest"),
+  sort: z.enum(["closing_soonest", "newest", "title", "travel"]).default("closing_soonest"),
 });
 
 export const opportunitiesRouter = router({
   summary: publicProcedure.query(() => getPublicCatalogueSummary()),
-  list: publicProcedure.input(listInput.optional()).query(({ input }) => listPublishedOpportunities(input ?? {})),
+  list: publicProcedure.input(listInput.optional()).query(async ({ ctx, input }) => {
+    const student = ctx.user ? await getStudentProfileByUserId(ctx.user.id) : null;
+    const travelPreference =
+      student?.travelDistancePreference === "nearby" ||
+      student?.travelDistancePreference === "regional" ||
+      student?.travelDistancePreference === "anywhere"
+        ? student.travelDistancePreference
+        : null;
+    return listPublishedOpportunities({
+      ...input,
+      homeDistrict: student?.district ?? undefined,
+      travelDistancePreference: travelPreference,
+      happyToRelocate: student?.happyToRelocate ?? false,
+    });
+  }),
   matches: studentProcedure.query(async ({ ctx }) => {
     const studentProfile = await getStudentProfileByUserId(ctx.user.id);
     const selectedRoutes = (studentProfile?.routesOfInterest ?? []).filter(

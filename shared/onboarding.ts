@@ -37,6 +37,8 @@ export const onboardingInputSchema = z
     district: z.enum(ONBOARDING_DISTRICTS),
     interests: z.array(z.enum(ONBOARDING_INTERESTS)).min(1).max(8),
     routesOfInterest: z.array(z.enum(ONBOARDING_ROUTES)).min(1).max(6),
+    travelDistancePreference: z.enum(["nearby", "regional", "anywhere"]).nullable().default(null),
+    happyToRelocate: z.boolean().default(false),
   })
   .strict();
 

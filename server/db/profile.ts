@@ -185,6 +185,8 @@ export async function saveOnboarding(
         district: data.district,
         interests: [...data.interests],
         routesOfInterest: [...data.routesOfInterest],
+        travelDistancePreference: data.travelDistancePreference,
+        happyToRelocate: data.happyToRelocate,
         onboardingCompleted: true,
       })
       .onConflictDoUpdate({
@@ -194,6 +196,8 @@ export async function saveOnboarding(
           district: data.district,
           interests: [...data.interests],
           routesOfInterest: [...data.routesOfInterest],
+          travelDistancePreference: data.travelDistancePreference,
+          happyToRelocate: data.happyToRelocate,
           onboardingCompleted: true,
           updatedAt: new Date(),
         },
