@@ -1,5 +1,12 @@
 import { ArrowRight, Bell, Search, ShieldCheck, UserRound } from "lucide-react";
-import { Suspense, lazy, useEffect, useRef } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  type ReactNode,
+  useDeferredValue,
+} from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -91,6 +98,12 @@ function Dashboard({ section }: { section: string }) {
       />
     </>
   );
+}
+
+function RouteContent({ children }: { children: ReactNode }) {
+  // Begin a new screen in the background so a fast import avoids the minimum Suspense fallback delay.
+  const ready = useDeferredValue(true, false);
+  return ready ? children : null;
 }
 
 function WorkspacePage({
@@ -187,7 +200,9 @@ function WorkspacePage({
         {section === "cv" ? (
           content
         ) : (
-          <Suspense fallback={null}>{content}</Suspense>
+          <Suspense fallback={null}>
+            <RouteContent key={section}>{content}</RouteContent>
+          </Suspense>
         )}
       </main>
       {section === "home" && (
