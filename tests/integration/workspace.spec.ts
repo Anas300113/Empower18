@@ -9,7 +9,7 @@ const sql = postgres(disposableUrl(process.env.TEST_DATABASE_URL));
 const source = randomUUID();
 const listing = randomUUID();
 const title = "Local training " + listing.slice(0, 8);
-const users = ["first", "second"].map(name => ({
+const users = ["first", "second", "admin"].map(name => ({
   id: randomUUID(),
   email: name + "-" + randomUUID() + "@example.test",
   aud: "authenticated",
@@ -29,6 +29,12 @@ const identity = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.end();
+  if (
+    req.url?.startsWith("/auth/v1/logout") &&
+    tokens.delete(req.headers.authorization ?? "")
+  ) {
+    return res.writeHead(204).end();
+  }
   if (req.url === "/auth/v1/user") {
     const user = tokens.get(req.headers.authorization ?? "");
     if (user) return res.end(JSON.stringify(user));
@@ -61,6 +67,7 @@ test.beforeAll(async () => {
   for (const user of users) {
     await sql`INSERT INTO auth.users (id,email) VALUES (${user.id},${user.email})`;
   }
+  await sql`INSERT INTO user_roles(user_id,role) VALUES (${users[2].id},'admin')`;
   await sql`INSERT INTO opportunity_sources(id,name,type,reliability_status,is_active)
     VALUES (${source},'Local test source','manual','healthy',true)`;
   await sql`INSERT INTO opportunities
@@ -77,7 +84,7 @@ test.afterAll(async () => {
   identity.close();
   try {
     await sql`DELETE FROM student_applications WHERE opportunity_id=${listing}`;
-    await sql`DELETE FROM auth.users WHERE id IN (${users[0].id},${users[1].id})`;
+    await sql`DELETE FROM auth.users WHERE id IN (${users[0].id},${users[1].id},${users[2].id})`;
     await sql`DELETE FROM opportunities WHERE id=${listing}`;
     await sql`DELETE FROM opportunity_sources WHERE id=${source}`;
   } finally {
@@ -180,4 +187,40 @@ test("onboarding, bookmark, tracker, goals, alerts and account export stay priva
   } finally {
     await other.close();
   }
+});
+
+test("shared provider signs out, clears local preferences and protects the admin page", async ({
+  page,
+}) => {
+  await signIn(page, 2, "/admin");
+  const button = page.getByRole("button", { name: "Sign out" });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("e18-calm-mode", "true");
+    localStorage.setItem("e18-large-text", "true");
+    localStorage.setItem("unrelated", "keep");
+  });
+  const revoked = page.waitForResponse(
+    response =>
+      response.url().includes("/auth/v1/logout") &&
+      response.request().method() === "POST"
+  );
+  await button.click();
+  expect((await revoked).status()).toBe(204);
+  await expect(page).toHaveURL(/\/signin\?next=%2Fadmin$/);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter(key => key.startsWith("e18-"))
+    )
+  ).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("unrelated"))).toBe(
+    "keep"
+  );
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/signin\?next=%2Fadmin$/);
+  await signIn(page, 1, "/app/profile");
+  const data = await download(page);
+  expect(JSON.stringify(data)).not.toContain(users[2].id);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/app$/);
 });
