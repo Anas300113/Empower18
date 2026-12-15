@@ -26,6 +26,12 @@ export function normalizeCountryCode(value: string | null | undefined) {
   return normalized && /^[A-Z]{2}$/.test(normalized) ? normalized : null;
 }
 
+export function normalizeLocationLabel(value: string | null | undefined) {
+  const normalized = value?.trim();
+  if (!normalized) return null;
+  return Array.from(normalized).slice(0, 120).join("") || null;
+}
+
 export function getManualSyncSkipReason(
   source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">
 ) {
@@ -111,8 +117,8 @@ function toOpportunityValues(
     status: "draft" as const,
     location: item.location ?? null,
     district: item.district ?? null,
-    townCity: item.townCity?.trim() || null,
-    region: item.region?.trim() || null,
+    townCity: normalizeLocationLabel(item.townCity),
+    region: normalizeLocationLabel(item.region),
     countryCode: normalizeCountryCode(item.countryCode),
     workplaceLatitude:
       item.workplaceLatitude == null ? null : String(item.workplaceLatitude),

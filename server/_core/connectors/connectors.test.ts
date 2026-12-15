@@ -8,6 +8,7 @@ import {
   automaticPublicationFailures,
   getManualSyncSkipReason,
   normalizeCountryCode,
+  normalizeLocationLabel,
 } from "./ingestion";
 
 afterEach(() => {
@@ -25,6 +26,16 @@ describe("country-code persistence normalization", () => {
     ["   ", null],
   ])("normalizes %j to %j", (input, expected) => {
     expect(normalizeCountryCode(input)).toBe(expected);
+  });
+});
+
+describe("location-label persistence normalization", () => {
+  it("trims and caps imported labels at 120 Unicode characters", () => {
+    const normalized = normalizeLocationLabel(`  ${"a".repeat(119)}😀extra  `);
+
+    expect(normalized).toBe(`${"a".repeat(119)}😀`);
+    expect(Array.from(normalized ?? "")).toHaveLength(120);
+    expect(normalizeLocationLabel("  \n  ")).toBeNull();
   });
 });
 
