@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_USER, STUDENT_A } from "./_tests/helpers/fixtures";
 import { makeContext } from "./_tests/helpers/context";
+import { buildSourceOnboardingPayload } from "../client/src/pages/sourceOnboardingPayload";
 
 const mocks = vi.hoisted(() => ({
   createSource: vi.fn(),
@@ -47,13 +48,59 @@ describe("admin source onboarding", () => {
         connectorId: "ashby",
         connectorConfig: { boardName: "example-board" },
         rightsHolderName: "Example Employer Ltd",
-        permissionEvidenceReference: validOnboardingInput.permissionEvidenceReference,
+        permissionEvidenceReference:
+          validOnboardingInput.permissionEvidenceReference,
         permissionGrantedAt: validOnboardingInput.permissionGrantedAt,
         approvedDomains: ["jobs.example.org"],
         approvedRecruitmentProviderDomains: ["apply.example.org"],
         autoPublishEnabled: false,
         isActive: false,
         reliabilityStatus: "unknown",
+      })
+    );
+  });
+
+  it("maps required Admin evidence fields and keeps Workopia manual-only and inactive", async () => {
+    const payload = buildSourceOnboardingPayload({
+      name: "Workopia",
+      provider: "workopia",
+      boardName: "",
+      rightsHolderName: "Workopia rights holder",
+      permissionEvidenceReference: "https://evidence.example/grant",
+      permissionGrantedAt: "2026-01-01",
+      approvedCanonicalDomains:
+        "jobs.workopia.example, careers.workopia.example",
+      approvedApplicationDomains: "apply.workopia.example",
+      officialUrl: "https://workopia.example",
+    });
+    expect(payload).toMatchObject({
+      provider: "workopia",
+      manualOnly: true,
+      rightsHolderName: "Workopia rights holder",
+      permissionEvidenceReference: "https://evidence.example/grant",
+      approvedCanonicalDomains: [
+        "jobs.workopia.example",
+        "careers.workopia.example",
+      ],
+      approvedApplicationDomains: ["apply.workopia.example"],
+    });
+    mocks.createSource.mockResolvedValue({ id: "workopia-id" });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await caller.admin.sources.onboard(payload);
+
+    expect(mocks.createSource).toHaveBeenCalledWith(
+      ADMIN_USER.id,
+      expect.objectContaining({
+        connectorId: "workopia",
+        rightsHolderName: "Workopia rights holder",
+        permissionEvidenceReference: "https://evidence.example/grant",
+        permissionGrantedAt: expect.any(Date),
+        approvedDomains: ["jobs.workopia.example", "careers.workopia.example"],
+        approvedRecruitmentProviderDomains: ["apply.workopia.example"],
+        manualOnly: true,
+        autoPublishEnabled: false,
+        isActive: false,
       })
     );
   });
@@ -155,7 +202,11 @@ describe("admin source onboarding", () => {
   });
 
   it("preserves ordinary partial-update behavior for other providers", async () => {
-    const before = { type: "api", connectorId: "greenhouse", manualOnly: false };
+    const before = {
+      type: "api",
+      connectorId: "greenhouse",
+      manualOnly: false,
+    };
     mocks.getSource.mockResolvedValue(before);
     mocks.updateSource.mockResolvedValue({ ...before, connectorId: "ashby" });
     const caller = appRouter.createCaller(makeContext(ADMIN_USER));
@@ -180,7 +231,9 @@ describe("admin source onboarding", () => {
     const caller = appRouter.createCaller(makeContext(ADMIN_USER));
 
     await expect(
-      caller.admin.sources.activate({ id: "00000000-0000-4000-8000-000000000001" })
+      caller.admin.sources.activate({
+        id: "00000000-0000-4000-8000-000000000001",
+      })
     ).rejects.toThrow("Workopia sources must be manual-only before activation");
     expect(mocks.activateSource).toHaveBeenCalledWith(
       ADMIN_USER.id,
@@ -189,7 +242,10 @@ describe("admin source onboarding", () => {
   });
 
   it("allows activation of a non-Workopia source through the dedicated operation", async () => {
-    const source = { id: "00000000-0000-4000-8000-000000000001", isActive: true };
+    const source = {
+      id: "00000000-0000-4000-8000-000000000001",
+      isActive: true,
+    };
     mocks.activateSource.mockResolvedValue(source);
     const caller = appRouter.createCaller(makeContext(ADMIN_USER));
 
