@@ -7,11 +7,25 @@ import { WorkopiaConnector } from "./workopia";
 import {
   automaticPublicationFailures,
   getManualSyncSkipReason,
+  normalizeCountryCode,
 } from "./ingestion";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("country-code persistence normalization", () => {
+  it.each([
+    ["GB", "GB"],
+    [" gb ", "GB"],
+    ["GBR", null],
+    ["123", null],
+    ["", null],
+    ["   ", null],
+  ])("normalizes %j to %j", (input, expected) => {
+    expect(normalizeCountryCode(input)).toBe(expected);
+  });
 });
 
 describe("opportunity connector API contracts", () => {

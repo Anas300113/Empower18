@@ -21,6 +21,11 @@ import {
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_PAGE_SIZE = 50;
 
+export function normalizeCountryCode(value: string | null | undefined) {
+  const normalized = value?.trim().toUpperCase();
+  return normalized && /^[A-Z]{2}$/.test(normalized) ? normalized : null;
+}
+
 export function getManualSyncSkipReason(
   source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">
 ) {
@@ -108,7 +113,7 @@ function toOpportunityValues(
     district: item.district ?? null,
     townCity: item.townCity?.trim() || null,
     region: item.region?.trim() || null,
-    countryCode: item.countryCode?.trim().toUpperCase() || null,
+    countryCode: normalizeCountryCode(item.countryCode),
     workplaceLatitude:
       item.workplaceLatitude == null ? null : String(item.workplaceLatitude),
     workplaceLongitude:
