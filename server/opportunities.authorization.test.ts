@@ -25,6 +25,17 @@ describe("opportunity API authorization", () => {
     });
   });
 
+  it("protects runtime diagnostics from unauthenticated users and students", async () => {
+    const anonymous = appRouter.createCaller(makeContext(null));
+    await expect(anonymous.admin.runtimeDiagnostics()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    const student = appRouter.createCaller(makeContext(STUDENT_A));
+    await expect(student.admin.runtimeDiagnostics()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
   it("rejects student access to verification history and sync diagnostics", async () => {
     const caller = appRouter.createCaller(makeContext(STUDENT_A));
     await expect(
