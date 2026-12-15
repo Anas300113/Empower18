@@ -87,6 +87,7 @@ describeWithDatabase("automatic publication ingestion", () => {
                 updated_at: "2026-12-05T12:00:00.000Z",
                 metadata: {
                   district: "Warwick",
+                  countryCode: "GB",
                   minAge: 16,
                   maxAge: 18,
                   applicationDeadlineAt: "2027-01-05T12:00:00.000Z",
@@ -103,6 +104,7 @@ describeWithDatabase("automatic publication ingestion", () => {
                 updated_at: "2026-12-05T12:00:00.000Z",
                 metadata: {
                   district: "Warwick",
+                  countryCode: "GB",
                   minAge: 16,
                   maxAge: 18,
                   applicationDeadlineAt: "2027-01-05T12:00:00.000Z",

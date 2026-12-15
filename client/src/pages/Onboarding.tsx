@@ -17,6 +17,8 @@ const defaultAnswers: OnboardingInput = {
   district: "Prefer not to say",
   interests: ["Not sure yet"],
   routesOfInterest: ["Skills & support"],
+  travelDistancePreference: null,
+  happyToRelocate: false,
 };
 
 export default function Onboarding() {
@@ -49,6 +51,8 @@ export default function Onboarding() {
       interests: (student?.interests?.filter(value => (ONBOARDING_INTERESTS as readonly string[]).includes(value)) as OnboardingInput["interests"])?.length
         ? student!.interests.filter(value => (ONBOARDING_INTERESTS as readonly string[]).includes(value)) as OnboardingInput["interests"]
         : [...defaultAnswers.interests],
+      travelDistancePreference: student?.travelDistancePreference as OnboardingInput["travelDistancePreference"] ?? null,
+      happyToRelocate: student?.happyToRelocate ?? false,
       routesOfInterest: (student?.routesOfInterest?.filter(value => (ONBOARDING_ROUTES as readonly string[]).includes(value)) as OnboardingInput["routesOfInterest"])?.length
         ? student!.routesOfInterest.filter(value => (ONBOARDING_ROUTES as readonly string[]).includes(value)) as OnboardingInput["routesOfInterest"]
         : [...defaultAnswers.routesOfInterest],
@@ -129,7 +133,11 @@ export default function Onboarding() {
             <select id="age" className="text-input" value={answers.ageBand} onChange={event => setAnswer("ageBand", event.target.value as OnboardingInput["ageBand"])}>{["16–17", "18+", "Prefer not to say"].map(value => <option key={value}>{value}</option>)}</select>
             <label className="field-label" htmlFor="district">Where are you based?</label>
             <div className="input-with-icon"><MapPin size={17} aria-hidden="true" /><select id="district" className="text-input" value={answers.district} onChange={event => setAnswer("district", event.target.value as OnboardingInput["district"])}>{ONBOARDING_DISTRICTS.map(value => <option key={value}>{value}</option>)}</select></div>
-            <p className="field-hint">We use your district to help narrow local opportunities. We do not show your postcode publicly.</p>
+            <p className="field-hint">We use your area to help you explore opportunities across the UK. We do not show your postcode publicly.</p>
+            <label className="field-label" htmlFor="travel-distance">How far would you travel?</label>
+            <select id="travel-distance" className="text-input" value={answers.travelDistancePreference ?? ""} onChange={event => setAnswer("travelDistancePreference", (event.target.value || null) as OnboardingInput["travelDistancePreference"])}><option value="">No preference</option><option value="nearby">Nearby</option><option value="regional">Across my region</option><option value="anywhere">Anywhere in the UK</option></select>
+            <label className="choice-chip"><input type="checkbox" checked={answers.happyToRelocate} onChange={event => setAnswer("happyToRelocate", event.target.checked)} /> I’m happy to relocate</label>
+            <p className="field-hint">Explore uses these choices to order broad area groups. We do not estimate mileage or travel time.</p>
           </>}
           {step === 1 && <>
             <h1 id="onboarding-heading" ref={headingRef} tabIndex={-1}>What are you curious about?</h1>
@@ -150,7 +158,7 @@ export default function Onboarding() {
             <span className="completion-mark" aria-hidden="true"><Check size={28} /></span>
             <h1 id="onboarding-heading" ref={headingRef} tabIndex={-1}>{completed ? "Review your saved answers." : `A good place to begin, ${answers.displayName.trim()}.`}</h1>
             <p className="onboarding-lede">{completed ? "Your updated answers will replace the current onboarding preferences." : "We’ll save these preferences to your private account and show live published opportunities where available."}</p>
-            <div className="summary-panel"><div><span>Based in</span><strong>{answers.district}</strong></div><div><span>Curious about</span><strong>{answers.interests.join(", ")}</strong></div><div><span>Routes to explore</span><strong>{answers.routesOfInterest.join(", ")}</strong></div></div>
+            <div className="summary-panel"><div><span>Based in</span><strong>{answers.district}</strong></div><div><span>Travel preference</span><strong>{answers.travelDistancePreference === "nearby" ? "Nearby" : answers.travelDistancePreference === "regional" ? "Across my region" : answers.travelDistancePreference === "anywhere" ? "Anywhere in the UK" : "No preference"}</strong></div><div><span>Relocation</span><strong>{answers.happyToRelocate ? "Open to relocating" : "Not selected"}</strong></div><div><span>Curious about</span><strong>{answers.interests.join(", ")}</strong></div><div><span>Routes to explore</span><strong>{answers.routesOfInterest.join(", ")}</strong></div></div>
             <p className="field-hint">We only show live catalogue results. If there are no matches, your workspace will say so and let you explore all published opportunities.</p>
           </>}
           {error && <p id="onboarding-error" className="form-error" role="alert">{error}</p>}

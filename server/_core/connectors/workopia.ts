@@ -134,7 +134,9 @@ function toCanonical(listing: WorkopiaListing): CanonicalOpportunity {
     route: mapRoute(mappedType.type, listing.tier),
     location: listing.location ?? null,
     deliveryMethod: null,
-    isRemoteEligible: /remote|hybrid/i.test(listing.location ?? ""),
+    isRemoteEligible:
+      /\bremote\b/i.test(listing.location ?? "") &&
+      !/\bhybrid\b/i.test(listing.location ?? ""),
     requiredSkills: skills,
     salaryMin: salary.min,
     salaryMax: salary.max,

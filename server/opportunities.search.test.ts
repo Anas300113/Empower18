@@ -6,6 +6,7 @@ import {
   updateOpportunitySearch,
   type OpportunityFilterOptions,
 } from "@shared/opportunity-search";
+import { isRealOnboardingDistrict } from "@shared/onboarding";
 
 const options: OpportunityFilterOptions = {
   districts: ["Warwick", "Rugby"],
@@ -15,6 +16,13 @@ const options: OpportunityFilterOptions = {
 };
 
 describe("Explore URL state", () => {
+  it("does not treat onboarding sentinel choices as real districts", () => {
+    expect(isRealOnboardingDistrict("Outside Warwickshire")).toBe(false);
+    expect(isRealOnboardingDistrict("Prefer not to say")).toBe(false);
+    expect(isRealOnboardingDistrict("Warwick")).toBe(true);
+    expect(isRealOnboardingDistrict(undefined)).toBe(false);
+  });
+
   it("parses valid filters and preserves unrelated campaign parameters", () => {
     const parsed = parseOpportunitySearch(
       "?utm_source=school&q=%20engineer%20&route=Apprenticeship&category=Apprenticeship&type=apprenticeship&district=Warwick&sort=newest&page=3",
@@ -47,7 +55,7 @@ describe("Explore URL state", () => {
       district: undefined,
       category: undefined,
       type: undefined,
-      sort: "closing_soonest",
+      sort: "travel",
       page: 1,
     });
     expect(parsed.normalizedSearch).toBe("extra=kept");
@@ -68,6 +76,32 @@ describe("Explore URL state", () => {
     expect(new URLSearchParams(parsed.normalizedSearch).getAll("page")).toEqual(
       []
     );
+  });
+
+  it("preserves valid location area and travel-sort values in the URL", () => {
+    const parsed = parseOpportunitySearch(
+      "?area=west_midlands&sort=travel&page=2",
+      options
+    );
+    expect(parsed.state.area).toBe("west_midlands");
+    expect(parsed.state.sort).toBe("travel");
+    expect(new URLSearchParams(parsed.normalizedSearch).get("page")).toBe("2");
+  });
+
+  it("drops invalid area filters", () => {
+    expect(
+      parseOpportunitySearch("?area=London", options).state.area
+    ).toBeUndefined();
+  });
+
+  it("clears the URL-backed area filter with other filters", () => {
+    const cleared = updateOpportunitySearch(
+      "area=west_midlands&q=engineer&page=3",
+      { area: null, q: null },
+      options
+    );
+    expect(new URLSearchParams(cleared).get("area")).toBeNull();
+    expect(new URLSearchParams(cleared).get("page")).toBeNull();
   });
 
   it("defines a bounded list page size for predictable pagination", () => {

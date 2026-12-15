@@ -9,6 +9,7 @@ import {
   type OpportunitySource,
 } from "../../../drizzle/schema";
 import type { CanonicalOpportunity, SyncResult, SyncOptions } from "./base";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { createConnector, resolveConnectorConfig } from "./registry";
 import { getDb } from "../../db";
 import {
@@ -19,6 +20,17 @@ import {
 
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_PAGE_SIZE = 50;
+
+export function normalizeCountryCode(value: string | null | undefined) {
+  const normalized = value?.trim().toUpperCase();
+  return normalized && /^[A-Z]{2}$/.test(normalized) ? normalized : null;
+}
+
+export function normalizeLocationLabel(value: string | null | undefined) {
+  const normalized = value?.trim();
+  if (!normalized) return null;
+  return Array.from(normalized).slice(0, 120).join("") || null;
+}
 
 export function getManualSyncSkipReason(
   source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">
@@ -105,6 +117,13 @@ function toOpportunityValues(
     status: "draft" as const,
     location: item.location ?? null,
     district: item.district ?? null,
+    townCity: normalizeLocationLabel(item.townCity),
+    region: normalizeLocationLabel(item.region),
+    countryCode: normalizeCountryCode(item.countryCode),
+    workplaceLatitude:
+      item.workplaceLatitude == null ? null : String(item.workplaceLatitude),
+    workplaceLongitude:
+      item.workplaceLongitude == null ? null : String(item.workplaceLongitude),
     deliveryMethod: item.deliveryMethod ?? null,
     isRemoteEligible: item.isRemoteEligible ?? false,
     minAge: item.minAge ?? null,
@@ -295,10 +314,13 @@ export function automaticPublicationFailures(
     );
   }
   if (
-    (!values.district || !WARWICKSHIRE_DISTRICTS.has(values.district)) &&
-    !values.isRemoteEligible
+    !hasUkLocationOrRemoteEligibility(
+      values.countryCode,
+      values.isRemoteEligible,
+      values.district
+    )
   )
-    failures.push("Warwickshire district or remote eligibility");
+    failures.push("valid UK location or remote eligibility");
   if (
     values.minAge == null ||
     values.maxAge == null ||
@@ -328,6 +350,11 @@ function materiallyChanged(
     "route",
     "location",
     "district",
+    "townCity",
+    "region",
+    "countryCode",
+    "workplaceLatitude",
+    "workplaceLongitude",
     "deliveryMethod",
     "isRemoteEligible",
     "minAge",

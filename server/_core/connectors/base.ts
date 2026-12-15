@@ -36,6 +36,11 @@ export interface CanonicalOpportunity {
   route?: string | null;
   location?: string | null;
   district?: string | null;
+  townCity?: string | null;
+  region?: string | null;
+  countryCode?: string | null;
+  workplaceLatitude?: number | null;
+  workplaceLongitude?: number | null;
   deliveryMethod?: string | null;
   isRemoteEligible?: boolean;
   minAge?: number | null;
