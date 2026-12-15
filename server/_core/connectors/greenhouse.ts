@@ -174,8 +174,12 @@ export class GreenhouseConnector implements OpportunityConnector {
       const hasValidCoordinatePair =
         typeof latitude === "number" &&
         Number.isFinite(latitude) &&
+        latitude >= -90 &&
+        latitude <= 90 &&
         typeof longitude === "number" &&
-        Number.isFinite(longitude);
+        Number.isFinite(longitude) &&
+        longitude >= -180 &&
+        longitude <= 180;
 
       return {
         sourceRecordId: job.id,
@@ -190,10 +194,13 @@ export class GreenhouseConnector implements OpportunityConnector {
         location,
         district:
           typeof metadata.district === "string" ? metadata.district : null,
-        townCity: typeof metadata.townCity === "string" ? metadata.townCity : null,
+        townCity:
+          typeof metadata.townCity === "string" ? metadata.townCity : null,
         region: typeof metadata.region === "string" ? metadata.region : null,
         countryCode:
-          typeof metadata.countryCode === "string" ? metadata.countryCode : null,
+          typeof metadata.countryCode === "string"
+            ? metadata.countryCode
+            : null,
         workplaceLatitude: hasValidCoordinatePair ? latitude : null,
         workplaceLongitude: hasValidCoordinatePair ? longitude : null,
         deliveryMethod: null,

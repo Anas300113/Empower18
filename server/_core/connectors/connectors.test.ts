@@ -407,6 +407,74 @@ describe("opportunity connector API contracts", () => {
     });
   });
 
+  it("nulls both Greenhouse coordinates when either coordinate is out of range", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            jobs: [
+              { latitude: 91, longitude: 10 },
+              { latitude: 52, longitude: -181 },
+              { latitude: -91, longitude: 181 },
+            ].map(({ latitude, longitude }, index) => ({
+              id: 80 + index,
+              title: "Engineering apprentice",
+              absolute_url: `https://boards.greenhouse.io/example/jobs/${80 + index}`,
+              content: "Role details",
+              location: { name: "Birmingham" },
+              updated_at: "2026-12-01T10:00:00Z",
+              metadata: {
+                workplaceLatitude: latitude,
+                workplaceLongitude: longitude,
+              },
+            })),
+          })
+        )
+      )
+    );
+
+    const result = await new GreenhouseConnector({
+      boardToken: "example",
+    }).fetchOpportunities();
+    expect(result.items).toHaveLength(3);
+    for (const item of result.items) {
+      expect(item.workplaceLatitude).toBeNull();
+      expect(item.workplaceLongitude).toBeNull();
+    }
+  });
+
+  it("accepts latitude and longitude values at their geographic boundaries", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            jobs: [
+              {
+                id: 83,
+                title: "Engineering apprentice",
+                absolute_url: "https://boards.greenhouse.io/example/jobs/83",
+                content: "Role details",
+                location: { name: "Birmingham" },
+                updated_at: "2026-12-01T10:00:00Z",
+                metadata: { workplaceLatitude: -90, workplaceLongitude: 180 },
+              },
+            ],
+          })
+        )
+      )
+    );
+
+    const result = await new GreenhouseConnector({
+      boardToken: "example",
+    }).fetchOpportunities();
+    expect(result.items[0]).toMatchObject({
+      workplaceLatitude: -90,
+      workplaceLongitude: 180,
+    });
+  });
+
   it("filters unlisted Ashby jobs and uses the public GET contract", async () => {
     const request = vi.fn().mockResolvedValue(
       new Response(
