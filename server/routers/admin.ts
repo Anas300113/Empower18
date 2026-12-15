@@ -2,8 +2,10 @@ import { TRPCError } from "@trpc/server";
 import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
+import { ENV } from "../_core/env";
 import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
 import { listConnectors } from "../_core/connectors/registry";
+import { buildRuntimeDiagnostics } from "../runtimeDiagnostics";
 import {
   createDraft,
   createOrganisation,
@@ -13,6 +15,7 @@ import {
   getAdminDashboard,
   getAdminOpportunity,
   getSyncRun,
+  listLatestSyncRunsBySource,
   listAdminOpportunities,
   listAuditLogs,
   listOrganisations,
@@ -20,6 +23,7 @@ import {
   listSources,
   listVerificationHistory,
   transitionOpportunity,
+  suppressOpportunityForTakedown,
   updateDraft,
   updateOrganisation,
   verifyOpportunity,
@@ -67,8 +71,45 @@ const organisationType = z.enum([
   "other",
 ]);
 
+type OpportunityCoordinates = {
+  workplaceLatitude?: number | null;
+  workplaceLongitude?: number | null;
+};
+
+function validateCoordinatePair(
+  value: OpportunityCoordinates,
+  ctx: z.RefinementCtx
+) {
+  const hasLatitude = value.workplaceLatitude !== undefined;
+  const hasLongitude = value.workplaceLongitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [hasLatitude ? "workplaceLongitude" : "workplaceLatitude"],
+      message: "Workplace latitude and longitude must be supplied together.",
+    });
+    return;
+  }
+  if (
+    hasLatitude &&
+    hasLongitude &&
+    (value.workplaceLatitude === null) !==
+      (value.workplaceLongitude === null)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [
+        value.workplaceLatitude === null
+          ? "workplaceLongitude"
+          : "workplaceLatitude",
+      ],
+      message: "Both workplace coordinates must be set or cleared together.",
+    });
+  }
+}
+
 const dateField = z.coerce.date().nullable().optional();
-export const opportunityFields = z.object({
+const opportunityFieldsSchema = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().min(1).max(30000),
   summary: z.string().trim().max(1000).nullable().optional(),
@@ -112,6 +153,8 @@ export const opportunityFields = z.object({
   classificationNeedsReview: z.boolean().optional(),
   organisationId: z.string().uuid().nullable().optional(),
 });
+export const opportunityFields =
+  opportunityFieldsSchema.superRefine(validateCoordinatePair);
 
 const sourceChanges = z.object({
   name: z.string().trim().min(1).max(255),
@@ -237,6 +280,27 @@ function assertPublishable(opportunity: any) {
 }
 
 export const adminRouter = router({
+  runtimeDiagnostics: adminProcedure.query(async () => {
+    try {
+      const [sources, runs] = await Promise.all([
+        listSources(),
+        listLatestSyncRunsBySource(),
+      ]);
+      return buildRuntimeDiagnostics(
+        {
+          projectRef: process.env.SUPABASE_PROJECT_REF,
+          supabaseUrl: ENV.supabaseUrl,
+        },
+        sources,
+        runs
+      );
+    } catch {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Runtime diagnostics are temporarily unavailable.",
+      });
+    }
+  }),
   dashboard: adminProcedure.query(() => getAdminDashboard()),
   opportunities: router({
     list: adminProcedure
@@ -272,7 +336,10 @@ export const adminRouter = router({
       .input(
         z.object({
           id: z.string().uuid(),
-          changes: opportunityFields.partial(),
+          changes:
+            opportunityFieldsSchema
+              .partial()
+              .superRefine(validateCoordinatePair),
         })
       )
       .mutation(({ ctx, input }) => {
@@ -373,6 +440,16 @@ export const adminRouter = router({
         transitionOpportunity(ctx.user.id, input.id, "closed", {
           reason: input.reason,
         })
+      ),
+    suppressForTakedown: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          reason: z.string().trim().min(1).max(2000),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        suppressOpportunityForTakedown(ctx.user.id, input.id, input.reason)
       ),
     expireDue: adminProcedure.mutation(({ ctx }) =>
       expireDueOpportunities(ctx.user.id)

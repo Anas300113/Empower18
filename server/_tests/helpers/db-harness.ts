@@ -39,6 +39,7 @@ export const MIGRATION_FILES = [
   "0023_source_url_authenticity_allowlists.sql",
   "0024_disable_student_email_preferences.sql",
   "0025_uk_wide_location_and_travel_preferences.sql",
+  "0028_durable_listing_takedown_suppression.sql",
 ].map(file =>
   path.resolve(import.meta.dirname, "../../../drizzle/migrations", file)
 );

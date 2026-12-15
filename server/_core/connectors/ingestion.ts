@@ -662,8 +662,24 @@ export async function syncOpportunitySource(
       }
 
       for (const item of stagedItems) {
-        const values = toOpportunityValues(source.id, item, now);
         const existing = existingByRecordId.get(item.sourceRecordId);
+        const [currentSuppression] = existing
+          ? await tx
+              .select({
+                takedownSuppressedAt: opportunities.takedownSuppressedAt,
+              })
+              .from(opportunities)
+              .where(eq(opportunities.id, existing.id))
+              .for("update")
+              .limit(1)
+          : [];
+        // Takedown suppression is durable across source updates: do not refresh
+        // listing content, reset its state, or evaluate automatic publication.
+        if (currentSuppression?.takedownSuppressedAt) {
+          skippedCount += 1;
+          continue;
+        }
+        const values = toOpportunityValues(source.id, item, now);
         const existingLinkId = existing
           ? linkByOpportunityId.get(existing.id)
           : undefined;

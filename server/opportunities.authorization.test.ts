@@ -26,6 +26,17 @@ describe("opportunity API authorization", () => {
     });
   });
 
+  it("protects runtime diagnostics from unauthenticated users and students", async () => {
+    const anonymous = appRouter.createCaller(makeContext(null));
+    await expect(anonymous.admin.runtimeDiagnostics()).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    const student = appRouter.createCaller(makeContext(STUDENT_A));
+    await expect(student.admin.runtimeDiagnostics()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
   it("rejects student access to verification history and sync diagnostics", async () => {
     const caller = appRouter.createCaller(makeContext(STUDENT_A));
     await expect(
@@ -36,6 +47,24 @@ describe("opportunity API authorization", () => {
     await expect(caller.admin.sources.syncRuns()).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
+  });
+
+  it("keeps durable takedown suppression admin-only and requires a reason", async () => {
+    const studentCaller = appRouter.createCaller(makeContext(STUDENT_A));
+    await expect(
+      studentCaller.admin.opportunities.suppressForTakedown({
+        id: "00000000-0000-4000-8000-000000000001",
+        reason: "Rights-holder removal request.",
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const adminCaller = appRouter.createCaller(makeContext(ADMIN_USER));
+    await expect(
+      adminCaller.admin.opportunities.suppressForTakedown({
+        id: "00000000-0000-4000-8000-000000000001",
+        reason: "   ",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("rejects unauthenticated saves", async () => {
@@ -103,6 +132,32 @@ describe("opportunity API authorization", () => {
         requiredSkills: [],
       }).countryCode
     ).toBe("GB");
+  });
+
+  it("rejects incomplete workplace coordinate pairs before persistence", async () => {
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+    await expect(
+      caller.admin.opportunities.createDraft({
+        title: "Test opportunity",
+        description: "Description",
+        type: "apprenticeship",
+        isRemoteEligible: false,
+        requiredSkills: [],
+        workplaceLatitude: 52.28,
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      caller.admin.opportunities.updateDraft({
+        id: "00000000-0000-4000-8000-000000000001",
+        changes: { workplaceLongitude: -1.58 },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      caller.admin.opportunities.updateDraft({
+        id: "00000000-0000-4000-8000-000000000001",
+        changes: { workplaceLatitude: null, workplaceLongitude: -1.58 },
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("rejects unrecognised source update fields before persistence", async () => {
