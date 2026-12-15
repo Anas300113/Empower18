@@ -179,7 +179,7 @@ function sourceActiveCondition() {
   );
 }
 
-function listOrder(
+export function listOrder(
   sort: OpportunityListFilters["sort"],
   homeDistrict?: string,
   travelDistancePreference?: OpportunityListFilters["travelDistancePreference"],
@@ -194,7 +194,15 @@ function listOrder(
     return [asc(opportunities.title), asc(opportunities.id)] as const;
   if (sort === "travel")
     return [
-      sql`CASE WHEN ${homeDistrict ? sql`${opportunities.district} = ${homeDistrict}` : sql`false`} THEN 0 WHEN lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%' OR ${inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)} THEN ${travelDistancePreference === "anywhere" ? 2 : 1} WHEN ${opportunities.countryCode} = 'GB' THEN ${travelDistancePreference === "anywhere" ? 1 : 2} WHEN ${opportunities.isRemoteEligible} THEN ${happyToRelocate ? 2 : 3} ELSE 4 END`,
+      sql`CASE
+        WHEN ${homeDistrict ? sql`${opportunities.district} = ${homeDistrict}` : sql`false`} AND ${travelDistancePreference !== "regional"} THEN 0
+        WHEN ${homeDistrict ? sql`lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%' OR ${inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)}` : sql`false`} AND ${travelDistancePreference === "regional"} THEN 0
+        WHEN ${homeDistrict ? sql`${opportunities.district} = ${homeDistrict}` : sql`false`} THEN 1
+        WHEN ${homeDistrict ? sql`lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%' OR ${inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)}` : sql`false`} THEN ${travelDistancePreference === "anywhere" ? 2 : homeDistrict ? 1 : 0}
+        WHEN ${opportunities.countryCode} = 'GB' THEN ${travelDistancePreference === "anywhere" ? 1 : homeDistrict ? 2 : 0}
+        WHEN ${opportunities.isRemoteEligible} THEN ${happyToRelocate ? 2 : 3}
+        ELSE 4
+      END`,
       asc(opportunities.title),
       asc(opportunities.id),
     ] as const;
