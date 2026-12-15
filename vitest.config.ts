@@ -1,5 +1,13 @@
 import { defineConfig } from "vitest/config";
 import path from "path";
+import { disposableUrl } from "./server/_tests/helpers/disposable-url";
+
+if (process.env.TEST_DATABASE_URL) {
+  const url = disposableUrl(process.env.TEST_DATABASE_URL);
+  if (process.env.DATABASE_URL && process.env.DATABASE_URL !== url)
+    throw new Error("Test database mismatch");
+  process.env.DATABASE_URL = url;
+}
 
 const templateRoot = path.resolve(import.meta.dirname);
 
@@ -14,8 +22,10 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    maxWorkers: 4,
+    allowOnly: false,
     include: [
-      "client/**/*.test.ts",
+      "client/**/*.test.{ts,tsx}",
       "server/**/*.test.ts",
       "server/**/*.spec.ts",
       "shared/**/*.test.ts",

@@ -19,7 +19,7 @@ jobs:
           - 5432:5432
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: postgres
+          POSTGRES_DB: empower18_test
           POSTGRES_USER: postgres
         options: >-
           --health-cmd "pg_isready -U postgres -d postgres"
@@ -28,6 +28,8 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10.18.0
@@ -36,27 +38,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Bootstrap disposable RLS test database
-        run: pnpm test:rls:bootstrap
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm verify
         env:
-          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
-      - name: Apply checked-in migrations to disposable test database
-        run: pnpm db:migrate
-        env:
-          MIGRATION_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
-      - name: Grant test role table privileges
-        run: pnpm test:rls:grant
-        env:
-          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
-      - run: pnpm check
-      - run: pnpm lint
-      - run: pnpm check:encoding
-      - run: pnpm test
-        env:
-          DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
-          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
-      - run: pnpm build
-      - name: Install Chromium for browser journeys
-        run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-      - run: git diff --check
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/empower18_test
+          VERIFY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

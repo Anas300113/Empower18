@@ -18,6 +18,7 @@ The checked-in environment file contains placeholders. It is not a working crede
 
 ## Development commands
 
+- `pnpm verify` runs all checks including database and browser suites. Use the [dedicated local database](docs/testing-and-scheduling.md), set only `TEST_DATABASE_URL` and install Chromium with `pnpm exec playwright install chromium`. The build uses local test auth settings. Rebuild with deployment settings before distribution.
 - `pnpm check`: TypeScript validation.
 - `pnpm test`: Vitest application and shared tests.
 - `pnpm build`: production client/server build and public SEO asset staging.

@@ -32,4 +32,4 @@ Workopia remains manual-only; do not change that behavior or enable its automati
 
 ## Migration
 
-`drizzle/migrations/0026_safe_provider_source_onboarding.sql` adds nullable evidence metadata columns without changing existing records. Apply only through the reviewed migration process against an approved target. The disposable test harness lists migration files present in this worktree; `_journal.json` does not define that CI list. No production database connection or write is part of this change.
+`drizzle/migrations/0026_safe_provider_source_onboarding.sql` adds nullable evidence metadata columns without changing existing records. Apply only through the reviewed migration process against an approved target. The disposable test harness uses the same ordered Drizzle journal as CI. No production database connection or write is part of this change.

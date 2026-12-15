@@ -19,7 +19,6 @@ describe("Admin published opportunity removal", () => {
     );
     expect(adminPage).toContain("if (!reason?.trim())");
     expect(adminPage).toContain("Reason: ${reason.trim()}");
-    expect(adminPage).toContain("Reason: ${reason.trim()}");
     expect(adminPage).toContain("aria-busy={removalPending}");
     expect(adminPage).toContain("disabled={removalPending}");
     expect(adminPage).toContain('<span role="status">Removing…</span>');

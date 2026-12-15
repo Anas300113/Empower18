@@ -1,0 +1,183 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+import { disposableUrl } from "../../server/_tests/helpers/disposable-url";
+
+const sql = postgres(disposableUrl(process.env.TEST_DATABASE_URL));
+const source = randomUUID();
+const listing = randomUUID();
+const title = "Local training " + listing.slice(0, 8);
+const users = ["first", "second"].map(name => ({
+  id: randomUUID(),
+  email: name + "-" + randomUUID() + "@example.test",
+  aud: "authenticated",
+  user_metadata: {},
+  app_metadata: {},
+}));
+const tokens = new Map<string, (typeof users)[number]>();
+
+// Only the hosted identity service is simulated. The built server must still
+// verify the bearer via getUser, resolve roles and execute real database calls.
+const identity = createServer(async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:4174");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    req.headers["access-control-request-headers"] ?? ""
+  );
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Content-Type", "application/json");
+  if (req.method === "OPTIONS") return res.end();
+  if (req.url === "/auth/v1/user") {
+    const user = tokens.get(req.headers.authorization ?? "");
+    if (user) return res.end(JSON.stringify(user));
+  }
+  if (req.url?.startsWith("/auth/v1/token?grant_type=password")) {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { email } = JSON.parse(body);
+    const user = users.find(item => item.email === email);
+    if (user) {
+      const token = randomUUID();
+      tokens.set("Bearer " + token, user);
+      return res.end(
+        JSON.stringify({
+          access_token: token,
+          token_type: "bearer",
+          refresh_token: randomUUID(),
+          expires_in: 3600,
+          user,
+        })
+      );
+    }
+  }
+  res.writeHead(401).end("{}");
+});
+
+test.beforeAll(async () => {
+  identity.listen(4175, "127.0.0.1");
+  await once(identity, "listening");
+  for (const user of users) {
+    await sql`INSERT INTO auth.users (id,email) VALUES (${user.id},${user.email})`;
+  }
+  await sql`INSERT INTO opportunity_sources(id,name,type,reliability_status,is_active)
+    VALUES (${source},'Local test source','manual','healthy',true)`;
+  await sql`INSERT INTO opportunities
+    (id,title,description,type,status,is_published,source_id,source_record_id,canonical_url,
+    external_application_url,application_deadline_at,verified_at,verified_by,verification_evidence,
+    next_review_at,min_age,max_age,country_code)
+    VALUES (${listing},${title},'Local training description','internship','published',true,
+    ${source},${listing},${"https://example.test/" + listing},'https://example.test/apply',
+    now()+interval '5 days',now(),${users[0].id},'Local test verification evidence',
+    now()+interval '3 days',16,18,'GB')`;
+});
+
+test.afterAll(async () => {
+  identity.close();
+  try {
+    await sql`DELETE FROM student_applications WHERE opportunity_id=${listing}`;
+    await sql`DELETE FROM auth.users WHERE id IN (${users[0].id},${users[1].id})`;
+    await sql`DELETE FROM opportunities WHERE id=${listing}`;
+    await sql`DELETE FROM opportunity_sources WHERE id=${source}`;
+  } finally {
+    await sql.end();
+  }
+});
+
+async function signIn(page: Page, index: number, destination: string) {
+  await page.goto("/signin?next=" + encodeURIComponent(destination));
+  await page.getByLabel("Email address").fill(users[index].email);
+  await page.getByLabel("Password", { exact: true }).fill(randomUUID());
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(destination + "$"));
+}
+
+async function download(page: Page) {
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download my data" }).click();
+  const file = await event;
+  expect(file.suggestedFilename()).toMatch(
+    /^empower18-account-export-.*\.json$/
+  );
+  const stream = await file.createReadStream();
+  let content = "";
+  stream.setEncoding("utf8");
+  for await (const chunk of stream) content += chunk;
+  return JSON.parse(content);
+}
+
+test("onboarding, bookmark, tracker, goals, alerts and account export stay private", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await signIn(page, 0, "/onboarding");
+  await page.getByLabel(/What should we call you/).fill("Local Student");
+  await page.getByLabel(/Which age group/).selectOption("18+");
+  const next = page.getByRole("button", { name: "Continue" });
+  await next.click();
+  await page.getByRole("button", { name: "Technology" }).click();
+  await next.click();
+  await page.getByRole("button", { name: /Apprenticeship/ }).click();
+  await next.click();
+  await page.getByRole("button", { name: "See my starting point" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  const nav = page.getByRole("navigation", { name: "Student navigation" });
+  await nav.getByRole("button", { name: "Explore" }).click();
+  await expect(
+    page.locator(".opening-row-title").filter({ hasText: title })
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save " + title, exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove " + title })
+  ).toBeVisible();
+  await page.locator(".opening-row-title").filter({ hasText: title }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Add to application tracker" })
+    .click();
+  await expect(
+    page.getByText("Added to your private application tracker.")
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "Tracker" }).click();
+  const stage = page.getByLabel("Stage for " + title);
+  await stage.selectOption("under_review");
+  await expect(page.getByText("Application stage updated.")).toBeVisible();
+  await page.reload();
+  await expect(stage).toHaveValue("under_review");
+  await nav.getByRole("button", { name: "Goals" }).click();
+  await page.getByLabel("Goal title").fill("Practice " + title);
+  await page.getByRole("button", { name: "Save goal", exact: true }).click();
+  await expect(
+    page.getByText("Practice " + title, { exact: true })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open alerts" }).click();
+  await expect(page.getByLabel("Email updates unavailable")).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Open profile", exact: true })
+    .first()
+    .click();
+  await page.getByLabel(/Larger text/).check();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("e18-large-text")))
+    .toBe("true");
+  const data = await download(page);
+  expect(data.profile[0].displayName).toBe("Local Student");
+  expect(data.savedOpportunities[0].opportunityId).toBe(listing);
+  expect(data.applications[0].stage).toBe("under_review");
+  expect(data.pathwayPlans[0].title).toBe("Practice " + title);
+  const other = await browser.newPage({ baseURL });
+  try {
+    await signIn(other, 1, "/app/profile");
+    const second = await download(other);
+    expect(second.applications).toEqual([]);
+    expect(second.pathwayPlans).toEqual([]);
+    expect(second.savedOpportunities).toEqual([]);
+    expect(JSON.stringify(second)).not.toContain(users[0].id);
+  } finally {
+    await other.close();
+  }
+});

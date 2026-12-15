@@ -93,7 +93,7 @@ async function startServer() {
     console.error("Server failed:", error.message);
     process.exit(1);
   });
-  server.listen(port, "0.0.0.0", () =>
+  server.listen(port, process.env.NODE_ENV === "test" ? "127.0.0.1" : "0.0.0.0", () =>
     console.log(`Server listening on port ${port}`)
   );
 }
