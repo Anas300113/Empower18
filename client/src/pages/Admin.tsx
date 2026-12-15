@@ -480,6 +480,13 @@ export function Admin() {
       },
       onError: error => toast.error(error.message),
     });
+  const close = trpc.admin.opportunities.close.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Opportunity closed.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const pause = trpc.admin.opportunities.pause.useMutation({
     onSuccess: () => {
       refreshAdmin();
@@ -1029,44 +1036,63 @@ export function Admin() {
                           Reactivate for review
                         </button>
                       )}
-                      {item.status === "published" && (
-                        <button
-                          className="icon-button"
-                          aria-label={`Remove ${item.title} from public listing`}
-                          aria-busy={suppressForTakedown.isPending}
-                          title={
-                            suppressForTakedown.isPending
-                              ? "Removing listing…"
-                              : "Remove listing and suppress future imports"
-                          }
-                          disabled={suppressForTakedown.isPending}
-                          onClick={() => {
-                            const reason = window.prompt(
-                              "Enter the reason for this takedown/removal (required):"
-                            );
-                            if (!reason?.trim()) {
-                              if (reason !== null)
-                                toast.error("A removal reason is required.");
-                              return;
-                            }
-                            if (
-                              window.confirm(
-                                `Remove “${item.title}” from public display and suppress it from future source imports?\n\nReason: ${reason.trim()}`
-                              )
-                            )
-                              suppressForTakedown.mutate({
-                                id: item.id,
-                                reason: reason.trim(),
-                              });
-                          }}
-                        >
-                          {suppressForTakedown.isPending ? (
-                            <span role="status">Removing…</span>
-                          ) : (
-                            <X size={16} />
-                          )}
-                        </button>
-                      )}
+                      {item.status === "published" &&
+                        (() => {
+                          const hasFeedIdentity = Boolean(
+                            item.sourceId && item.sourceRecordId
+                          );
+                          const removalPending = hasFeedIdentity
+                            ? suppressForTakedown.isPending
+                            : close.isPending;
+                          return (
+                            <button
+                              className="icon-button"
+                              aria-label={`Remove ${item.title} from public listing`}
+                              aria-busy={removalPending}
+                              title={
+                                removalPending
+                                  ? "Removing listing…"
+                                  : hasFeedIdentity
+                                    ? "Remove listing and suppress future imports"
+                                    : "Close listing"
+                              }
+                              disabled={removalPending}
+                              onClick={() => {
+                                const reason = window.prompt(
+                                  "Enter the reason for this takedown/removal (required):"
+                                );
+                                if (!reason?.trim()) {
+                                  if (reason !== null)
+                                    toast.error(
+                                      "A removal reason is required."
+                                    );
+                                  return;
+                                }
+                                if (
+                                  window.confirm(
+                                    hasFeedIdentity
+                                      ? `Remove “${item.title}” from public display and suppress it from future source imports?\n\nReason: ${reason.trim()}`
+                                      : `Close “${item.title}” and remove it from public display?\n\nReason: ${reason.trim()}`
+                                  )
+                                ) {
+                                  const input = {
+                                    id: item.id,
+                                    reason: reason.trim(),
+                                  };
+                                  if (hasFeedIdentity)
+                                    suppressForTakedown.mutate(input);
+                                  else close.mutate(input);
+                                }
+                              }}
+                            >
+                              {removalPending ? (
+                                <span role="status">Removing…</span>
+                              ) : (
+                                <X size={16} />
+                              )}
+                            </button>
+                          );
+                        })()}
                       <button
                         className="button button-quiet"
                         onClick={() =>
