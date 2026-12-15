@@ -36,6 +36,11 @@ export interface CanonicalOpportunity {
   route?: string | null;
   location?: string | null;
   district?: string | null;
+  townCity?: string | null;
+  region?: string | null;
+  countryCode?: string | null;
+  workplaceLatitude?: number | null;
+  workplaceLongitude?: number | null;
   deliveryMethod?: string | null;
   isRemoteEligible?: boolean;
   minAge?: number | null;
@@ -147,6 +152,7 @@ export interface OpportunityConnector {
     cursor?: string | null;
     since?: Date | null;
     pageSize?: number;
+    maxResponseBytes?: number;
   }): Promise<{
     items: CanonicalOpportunity[];
     nextCursor?: string | null;
@@ -167,6 +173,8 @@ export interface SyncOptions {
   since?: Date | null;
   pageSize?: number;
   maxPages?: number;
+  /** Optional per-request JSON byte cap, used by read-only dry-runs. */
+  maxResponseBytes?: number;
 }
 
 /** Connector registration metadata */

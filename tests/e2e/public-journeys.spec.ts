@@ -86,6 +86,9 @@ test.describe("public student journeys", () => {
         const bar = document.querySelector<HTMLElement>(".mobile-tabs");
         if (!bar) return null;
         const barRect = bar.getBoundingClientRect();
+        const gridColumnCount = getComputedStyle(bar).gridTemplateColumns
+          .split(" ")
+          .filter(Boolean).length;
         const visible = (element: HTMLElement) => {
           const style = getComputedStyle(element);
           const rect = element.getBoundingClientRect();
@@ -118,6 +121,7 @@ test.describe("public student journeys", () => {
             bottom: barRect.bottom,
           },
           rects,
+          gridColumnCount,
           viewportWidth: document.documentElement.clientWidth,
           viewportHeight: document.documentElement.clientHeight,
         };
@@ -129,6 +133,15 @@ test.describe("public student journeys", () => {
       ).not.toBeNull();
       if (!layout) continue;
       expect(layout.rects.every(tab => tab.visible)).toBe(true);
+      expect(layout.gridColumnCount).toBe(5);
+      expect(
+        layout.rects.slice(0, 5).every(tab => Math.abs(tab.top - layout.rects[0].top) < 1)
+      ).toBe(true);
+      expect(layout.rects[5].top).toBeGreaterThan(layout.rects[0].top);
+      expect((layout.rects[5].left + layout.rects[5].right) / 2).toBeCloseTo(
+        (layout.bar.left + layout.bar.right) / 2,
+        0
+      );
       for (const tab of layout.rects) {
         expect(tab.left).toBeGreaterThanOrEqual(layout.bar.left);
         expect(tab.right).toBeLessThanOrEqual(layout.bar.right);

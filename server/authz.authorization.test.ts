@@ -86,6 +86,22 @@ describe("AUTHORIZATION — admin invocation", () => {
       code: "FORBIDDEN",
     });
   });
+
+  it("student cannot invoke the source onboarding mutation", async () => {
+    const caller = appRouter.createCaller(makeContext(STUDENT_A));
+    await expect(
+      caller.admin.sources.onboard({
+        name: "Example employer",
+        provider: "ashby",
+        boardName: "example-board",
+        rightsHolderName: "Example Employer Ltd",
+        permissionEvidenceReference: "https://evidence.example/permission",
+        permissionGrantedAt: new Date("2026-01-01T00:00:00.000Z"),
+        approvedCanonicalDomains: ["jobs.example.org"],
+        approvedApplicationDomains: ["apply.example.org"],
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
 });
 
 describe("AUTHORIZATION — structural evidence (runs now)", () => {

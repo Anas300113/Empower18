@@ -20,6 +20,8 @@ const completeInput: OnboardingInput = {
   district: "Warwick",
   interests: ["Technology"],
   routesOfInterest: ["Apprenticeship"],
+  travelDistancePreference: null,
+  happyToRelocate: false,
 };
 
 describe("student onboarding persistence", () => {
@@ -27,7 +29,11 @@ describe("student onboarding persistence", () => {
 
   it("saves the complete onboarding contract once for the authenticated student", async () => {
     const result = {
-      profile: { id: "profile-1", userId: STUDENT_A.id, displayName: "Student A" },
+      profile: {
+        id: "profile-1",
+        userId: STUDENT_A.id,
+        displayName: "Student A",
+      },
       studentProfile: {
         id: "student-profile-1",
         userId: STUDENT_A.id,
@@ -49,7 +55,10 @@ describe("student onboarding persistence", () => {
     ).resolves.toEqual(result);
 
     expect(mocks.saveOnboarding).toHaveBeenCalledTimes(1);
-    expect(mocks.saveOnboarding).toHaveBeenCalledWith(STUDENT_A.id, completeInput);
+    expect(mocks.saveOnboarding).toHaveBeenCalledWith(
+      STUDENT_A.id,
+      completeInput
+    );
     expect(mocks.upsertProfile).not.toHaveBeenCalled();
     expect(mocks.upsertStudentProfile).not.toHaveBeenCalled();
   });
@@ -60,7 +69,10 @@ describe("student onboarding persistence", () => {
       caller.onboarding({ ...completeInput, ageBand: "15" } as never)
     ).rejects.toThrow();
     await expect(
-      caller.onboarding({ ...completeInput, district: "Somewhere else" } as never)
+      caller.onboarding({
+        ...completeInput,
+        district: "Somewhere else",
+      } as never)
     ).rejects.toThrow();
     await expect(
       caller.onboarding({

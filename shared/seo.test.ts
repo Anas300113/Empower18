@@ -69,6 +69,32 @@ describe("public SEO safeguards", () => {
     expect(jsonLd).not.toHaveProperty("applicationUrl");
   });
 
+  it("uses the supplied country for remote-eligible non-GB locations", () => {
+    const jsonLd = createJobPostingJsonLd(
+      { ...currentJob, countryCode: "US", isRemoteEligible: true },
+      "https://jobs.example",
+      now
+    );
+    expect(jsonLd).toMatchObject({
+      jobLocation: { address: { addressCountry: "US" } },
+    });
+  });
+
+  it("does not invent a country for an unknown remote-eligible location", () => {
+    const jsonLd = createJobPostingJsonLd(
+      {
+        ...currentJob,
+        district: "Remote",
+        location: "Remote",
+        countryCode: null,
+        isRemoteEligible: true,
+      },
+      "https://jobs.example",
+      now
+    );
+    expect(jsonLd).not.toHaveProperty("jobLocation.address.addressCountry");
+  });
+
   it.each([
     ["expired deadline", { applicationDeadlineAt: "2026-12-10T00:00:00.000Z" }],
     ["degraded source", { sourceReliability: "degraded" }],

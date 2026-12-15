@@ -34,6 +34,11 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
+import {
+  canActivateSource,
+  buildSourceOnboardingPayload,
+  type SourceOnboardingProvider,
+} from "./sourceOnboardingPayload";
 
 const navItems = [
   { href: "/dashboard", label: "Home", icon: Home },
@@ -286,26 +291,15 @@ export function Admin() {
     data: Record<string, unknown>;
   } | null>(null);
   const [sourceName, setSourceName] = useState("");
-  const [sourceType, setSourceType] = useState<
-    "manual" | "api" | "rss" | "web_scrape" | "email_parse"
-  >("manual");
+  const [sourceProvider, setSourceProvider] =
+    useState<SourceOnboardingProvider>("ashby");
   const [sourceUrl, setSourceUrl] = useState("");
-  const [sourcePermittedUse, setSourcePermittedUse] = useState("");
-  const [sourceTermsOfServiceUrl, setSourceTermsOfServiceUrl] = useState("");
-  const [sourceRetrievalSchedule, setSourceRetrievalSchedule] = useState("");
-  const [sourceReliabilityStatus, setSourceReliabilityStatus] = useState<
-    "unknown" | "healthy" | "degraded" | "unhealthy" | undefined
-  >("unknown");
-  const [sourceAdministratorOwner, setSourceAdministratorOwner] = useState("");
-  const [sourceConnectorId, setSourceConnectorId] = useState<string | null>(
-    null
-  );
-  const [sourceConnectorConfig, setSourceConnectorConfig] = useState("{}");
-  const [sourceLegitimateEmptyAllowed, setSourceLegitimateEmptyAllowed] =
-    useState(false);
-  const [sourceMinimumFeedCount, setSourceMinimumFeedCount] = useState("");
-  const [sourceMinimumRetentionPercent, setSourceMinimumRetentionPercent] =
-    useState("");
+  const [sourceBoardName, setSourceBoardName] = useState("");
+  const [sourceRightsHolder, setSourceRightsHolder] = useState("");
+  const [sourcePermissionEvidence, setSourcePermissionEvidence] = useState("");
+  const [sourcePermissionDate, setSourcePermissionDate] = useState("");
+  const [sourceCanonicalDomains, setSourceCanonicalDomains] = useState("");
+  const [sourceApplicationDomains, setSourceApplicationDomains] = useState("");
   const [organisationName, setOrganisationName] = useState("");
   const [organisationType, setOrganisationType] = useState<
     | "employer"
@@ -403,11 +397,6 @@ export function Admin() {
     setCanonicalUrl("");
     setVerificationEvidence("");
     setNextReviewAt("");
-    setSourceConnectorId(null);
-    setSourceConnectorConfig("{}");
-    setSourceLegitimateEmptyAllowed(false);
-    setSourceMinimumFeedCount("");
-    setSourceMinimumRetentionPercent("");
   };
   const createDraft = trpc.admin.opportunities.createDraft.useMutation({
     onSuccess: () => {
@@ -469,10 +458,20 @@ export function Admin() {
       },
       onError: error => toast.error(error.message),
     });
+  const suppressForTakedown =
+    trpc.admin.opportunities.suppressForTakedown.useMutation({
+      onSuccess: () => {
+        utils.admin.opportunities.list.invalidate();
+        utils.admin.dashboard.invalidate();
+        toast.success(
+          "Opportunity removed and suppressed from future imports."
+        );
+      },
+      onError: error => toast.error(error.message),
+    });
   const close = trpc.admin.opportunities.close.useMutation({
     onSuccess: () => {
-      utils.admin.opportunities.list.invalidate();
-      utils.admin.dashboard.invalidate();
+      refreshAdmin();
       toast.success("Opportunity closed.");
     },
     onError: error => toast.error(error.message),
@@ -518,12 +517,18 @@ export function Admin() {
     },
     onError: error => toast.error(error.message),
   });
-  const createSource = trpc.admin.sources.create.useMutation({
+  const onboardSource = trpc.admin.sources.onboard.useMutation({
     onSuccess: () => {
       setSourceName("");
       setSourceUrl("");
+      setSourceBoardName("");
+      setSourceRightsHolder("");
+      setSourcePermissionEvidence("");
+      setSourcePermissionDate("");
+      setSourceCanonicalDomains("");
+      setSourceApplicationDomains("");
       refreshAdmin();
-      toast.success("Source added to the registry.");
+      toast.success("Source added inactive; review before enabling.");
     },
     onError: error => toast.error(error.message),
   });
@@ -531,6 +536,13 @@ export function Admin() {
     onSuccess: () => {
       refreshAdmin();
       toast.success("Source status updated.");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const activateSource = trpc.admin.sources.activate.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Source activated.");
     },
     onError: error => toast.error(error.message),
   });
@@ -1029,21 +1041,63 @@ export function Admin() {
                           Reactivate for review
                         </button>
                       )}
-                      {item.status === "published" && (
-                        <button
-                          className="icon-button"
-                          aria-label={`Close ${item.title}`}
-                          onClick={() => {
-                            if (window.confirm("Close this opportunity?"))
-                              close.mutate({
-                                id: item.id,
-                                reason: "Closed by administrator.",
-                              });
-                          }}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
+                      {item.status === "published" &&
+                        (() => {
+                          const hasFeedIdentity = Boolean(
+                            item.sourceId && item.sourceRecordId
+                          );
+                          const removalPending = hasFeedIdentity
+                            ? suppressForTakedown.isPending
+                            : close.isPending;
+                          return (
+                            <button
+                              className="icon-button"
+                              aria-label={`Remove ${item.title} from public listing`}
+                              aria-busy={removalPending}
+                              title={
+                                removalPending
+                                  ? "Removing listing…"
+                                  : hasFeedIdentity
+                                    ? "Remove listing and suppress future imports"
+                                    : "Close listing"
+                              }
+                              disabled={removalPending}
+                              onClick={() => {
+                                const reason = window.prompt(
+                                  "Enter the reason for this takedown/removal (required):"
+                                );
+                                if (!reason?.trim()) {
+                                  if (reason !== null)
+                                    toast.error(
+                                      "A removal reason is required."
+                                    );
+                                  return;
+                                }
+                                if (
+                                  window.confirm(
+                                    hasFeedIdentity
+                                      ? `Remove “${item.title}” from public display and suppress it from future source imports?\n\nReason: ${reason.trim()}`
+                                      : `Close “${item.title}” and remove it from public display?\n\nReason: ${reason.trim()}`
+                                  )
+                                ) {
+                                  const input = {
+                                    id: item.id,
+                                    reason: reason.trim(),
+                                  };
+                                  if (hasFeedIdentity)
+                                    suppressForTakedown.mutate(input);
+                                  else close.mutate(input);
+                                }
+                              }}
+                            >
+                              {removalPending ? (
+                                <span role="status">Removing…</span>
+                              ) : (
+                                <X size={16} />
+                              )}
+                            </button>
+                          );
+                        })()}
                       <button
                         className="button button-quiet"
                         onClick={() =>
@@ -1114,35 +1168,19 @@ export function Admin() {
                 className="settings-fields"
                 onSubmit={event => {
                   event.preventDefault();
-                  let connectorConfig: Record<string, string> | null = null;
-                  try {
-                    connectorConfig = sourceConnectorConfig.trim()
-                      ? JSON.parse(sourceConnectorConfig)
-                      : null;
-                  } catch {
-                    toast.error("Connector configuration must be valid JSON.");
-                    return;
-                  }
-                  createSource.mutate({
-                    name: sourceName,
-                    type: sourceType,
-                    officialUrl: sourceUrl || null,
-                    permittedUse: sourcePermittedUse || null,
-                    termsOfServiceUrl: sourceTermsOfServiceUrl || null,
-                    retrievalSchedule: sourceRetrievalSchedule || null,
-                    reliabilityStatus: sourceReliabilityStatus,
-                    administratorOwner: sourceAdministratorOwner || null,
-                    connectorId: sourceConnectorId as never,
-                    connectorConfig,
-                    manualOnly: sourceType === "manual" || !sourceConnectorId,
-                    legitimateEmptyAllowed: sourceLegitimateEmptyAllowed,
-                    minimumFeedCount: sourceMinimumFeedCount
-                      ? Number(sourceMinimumFeedCount)
-                      : null,
-                    minimumRetentionPercent: sourceMinimumRetentionPercent
-                      ? Number(sourceMinimumRetentionPercent)
-                      : null,
-                  });
+                  onboardSource.mutate(
+                    buildSourceOnboardingPayload({
+                      name: sourceName,
+                      provider: sourceProvider,
+                      boardName: sourceBoardName,
+                      rightsHolderName: sourceRightsHolder,
+                      permissionEvidenceReference: sourcePermissionEvidence,
+                      permissionGrantedAt: sourcePermissionDate,
+                      approvedCanonicalDomains: sourceCanonicalDomains,
+                      approvedApplicationDomains: sourceApplicationDomains,
+                      officialUrl: sourceUrl,
+                    })
+                  );
                 }}
               >
                 <label>
@@ -1154,84 +1192,70 @@ export function Admin() {
                   />
                 </label>
                 <label>
-                  <span>Source type</span>
+                  <span>Provider</span>
                   <select
-                    value={sourceType}
+                    value={sourceProvider}
                     onChange={event =>
-                      setSourceType(event.target.value as typeof sourceType)
+                      setSourceProvider(
+                        event.target.value as SourceOnboardingProvider
+                      )
                     }
                   >
-                    <option value="manual">Manual</option>
-                    <option value="api">API</option>
-                    <option value="rss">RSS</option>
-                    <option value="email_parse">Email</option>
-                    <option value="web_scrape">Web retrieval</option>
+                    <option value="ashby">Ashby</option>
+                    <option value="greenhouse">Greenhouse</option>
+                    <option value="lever">Lever</option>
+                    <option value="workopia">Workopia (manual only)</option>
                   </select>
                 </label>
+                {sourceProvider !== "workopia" && (
+                  <label>
+                    <span>Provider board/company identifier</span>
+                    <input
+                      required
+                      value={sourceBoardName}
+                      onChange={event => setSourceBoardName(event.target.value)}
+                    />
+                  </label>
+                )}
                 <label>
-                  <span>Automated connector</span>
-                  <select
-                    value={sourceConnectorId ?? ""}
-                    onChange={event =>
-                      setSourceConnectorId(event.target.value || null)
-                    }
-                    disabled={sourceType === "manual"}
-                  >
-                    <option value="">Manual / no connector</option>
-                    {connectors.data?.map(connector => (
-                      <option key={connector.id} value={connector.id}>
-                        {connector.providerName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Minimum feed count</span>
+                  <span>Rights-holder name</span>
                   <input
-                    type="number"
-                    min={0}
-                    value={sourceMinimumFeedCount}
+                    required
+                    minLength={2}
+                    value={sourceRightsHolder}
                     onChange={event =>
-                      setSourceMinimumFeedCount(event.target.value)
+                      setSourceRightsHolder(event.target.value)
                     }
                   />
-                </label>
-                <label>
-                  <span>Minimum retention (%)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={sourceMinimumRetentionPercent}
-                    onChange={event =>
-                      setSourceMinimumRetentionPercent(event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  <span>Connector configuration JSON</span>
-                  <textarea
-                    value={sourceConnectorConfig}
-                    onChange={event =>
-                      setSourceConnectorConfig(event.target.value)
-                    }
-                    rows={2}
-                    placeholder="{}"
-                    disabled={!sourceConnectorId}
-                  />
-                </label>
-                <label className="checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={sourceLegitimateEmptyAllowed}
-                    onChange={event =>
-                      setSourceLegitimateEmptyAllowed(event.target.checked)
-                    }
-                  />
-                  <span>Allow a legitimately empty feed</span>
                 </label>
                 <label style={{ gridColumn: "1 / -1" }}>
-                  <span>Official URL</span>
+                  <span>
+                    Permission evidence reference (HTTPS link or file path)
+                  </span>
+                  <input
+                    required
+                    minLength={8}
+                    value={sourcePermissionEvidence}
+                    onChange={event =>
+                      setSourcePermissionEvidence(event.target.value)
+                    }
+                    placeholder="Enter an actual evidence reference; do not infer permission."
+                  />
+                </label>
+                <label>
+                  <span>Permission granted date</span>
+                  <input
+                    required
+                    type="date"
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={sourcePermissionDate}
+                    onChange={event =>
+                      setSourcePermissionDate(event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  <span>Official URL (optional)</span>
                   <input
                     type="url"
                     value={sourceUrl}
@@ -1240,73 +1264,41 @@ export function Admin() {
                   />
                 </label>
                 <label style={{ gridColumn: "1 / -1" }}>
-                  <span>Permitted Use</span>
-                  <textarea
-                    value={sourcePermittedUse || ""}
+                  <span>Approved canonical domains (comma-separated)</span>
+                  <input
+                    required
+                    value={sourceCanonicalDomains}
                     onChange={event =>
-                      setSourcePermittedUse(event.target.value)
+                      setSourceCanonicalDomains(event.target.value)
                     }
-                    rows={2}
-                    placeholder="Describe how content from this source may be used."
+                    placeholder="careers.example.org"
                   />
                 </label>
                 <label style={{ gridColumn: "1 / -1" }}>
-                  <span>Terms of Service URL</span>
+                  <span>
+                    Approved application/provider domains (comma-separated)
+                  </span>
                   <input
-                    type="url"
-                    value={sourceTermsOfServiceUrl || ""}
+                    required
+                    value={sourceApplicationDomains}
                     onChange={event =>
-                      setSourceTermsOfServiceUrl(event.target.value)
+                      setSourceApplicationDomains(event.target.value)
                     }
-                    placeholder="https://…"
+                    placeholder="apply.example.org"
                   />
                 </label>
-                <label>
-                  <span>Retrieval Schedule</span>
-                  <input
-                    value={sourceRetrievalSchedule || ""}
-                    onChange={event =>
-                      setSourceRetrievalSchedule(event.target.value)
-                    }
-                    placeholder="e.g. daily, weekly, monthly"
-                  />
-                </label>
-                <label>
-                  <span>Reliability Status</span>
-                  <select
-                    value={sourceReliabilityStatus || "unknown"}
-                    onChange={event =>
-                      setSourceReliabilityStatus(
-                        event.target.value as
-                          | "unknown"
-                          | "healthy"
-                          | "degraded"
-                          | "unhealthy"
-                      )
-                    }
-                  >
-                    <option value="unknown">Unknown</option>
-                    <option value="healthy">Healthy</option>
-                    <option value="degraded">Degraded</option>
-                    <option value="unhealthy">Unhealthy</option>
-                  </select>
-                </label>
-                <label style={{ gridColumn: "1 / -1" }}>
-                  <span>Administrator Owner</span>
-                  <input
-                    value={sourceAdministratorOwner || ""}
-                    onChange={event =>
-                      setSourceAdministratorOwner(event.target.value)
-                    }
-                    placeholder="Responsible person or team"
-                  />
-                </label>
+                <p className="field-hint" style={{ gridColumn: "1 / -1" }}>
+                  New sources are always created inactive with automatic
+                  publication disabled. Workopia is always manual-only.
+                  Permission must be supported by real evidence before
+                  submission.
+                </p>
                 <button
                   className="button button-outline"
                   type="submit"
-                  disabled={createSource.isPending}
+                  disabled={onboardSource.isPending}
                 >
-                  Add source
+                  {onboardSource.isPending ? "Adding…" : "Add inactive source"}
                 </button>
               </form>
               {sources.data?.map(source => (
@@ -1326,26 +1318,65 @@ export function Admin() {
                   <span className="admin-state">
                     {source.isActive ? "active" : "inactive"}
                   </span>
-                  <button
-                    className="button button-outline"
-                    disabled={updateSource.isPending}
-                    onClick={() => {
-                      const action = source.isActive
-                        ? "deactivate"
-                        : "activate";
-                      if (
-                        window.confirm(
-                          `${action[0].toUpperCase()}${action.slice(1)} ${source.name}?`
-                        )
-                      )
-                        updateSource.mutate({
-                          id: source.id,
-                          changes: { isActive: !source.isActive },
-                        });
-                    }}
-                  >
-                    {source.isActive ? "Deactivate" : "Activate"}
-                  </button>
+                  {source.isActive && (
+                    <button
+                      className="button button-outline"
+                      disabled={updateSource.isPending}
+                      onClick={() => {
+                        if (window.confirm(`Deactivate ${source.name}?`))
+                          updateSource.mutate({
+                            id: source.id,
+                            changes: { isActive: false },
+                          });
+                      }}
+                    >
+                      Deactivate
+                    </button>
+                  )}
+                  {!source.isActive &&
+                    (source.manualOnly || source.connectorId === "workopia" ? (
+                      <span className="field-hint">
+                        Manual-only source; automated activation is disabled.
+                      </span>
+                    ) : (
+                      <div>
+                        {!canActivateSource(source) && (
+                          <small
+                            className="field-hint"
+                            id={`source-activation-requirements-${source.id}`}
+                          >
+                            Activation requires a configured provider, written
+                            permission, and both approved domain lists.
+                          </small>
+                        )}
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          disabled={
+                            activateSource.isPending ||
+                            !canActivateSource(source)
+                          }
+                          aria-label={`Activate ${source.name}`}
+                          aria-describedby={
+                            canActivateSource(source)
+                              ? undefined
+                              : `source-activation-requirements-${source.id}`
+                          }
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Activate ${source.name}? This enables the configured source for sync. Confirm its permission record and approved domains before continuing.`
+                              )
+                            )
+                              activateSource.mutate({ id: source.id });
+                          }}
+                        >
+                          {activateSource.isPending
+                            ? "Activating…"
+                            : "Activate"}
+                        </button>
+                      </div>
+                    ))}
                 </div>
               ))}
               <div className="admin-subpanel" style={{ marginTop: "1rem" }}>

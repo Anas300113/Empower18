@@ -9,6 +9,7 @@ import {
   type OpportunitySource,
 } from "../../../drizzle/schema";
 import type { CanonicalOpportunity, SyncResult, SyncOptions } from "./base";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { createConnector, resolveConnectorConfig } from "./registry";
 import { getDb } from "../../db";
 import {
@@ -19,6 +20,28 @@ import {
 
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_PAGE_SIZE = 50;
+const DRY_RUN_MAX_PAGES = 20;
+const DRY_RUN_MAX_PAGE_SIZE = 50;
+const DRY_RUN_MAX_RECORDS = 1000;
+const DRY_RUN_MAX_RESPONSE_BYTES = 256 * 1024;
+const DRY_RUN_MAX_RECORD_BYTES = 256 * 1024;
+const DRY_RUN_CHECK_CONCURRENCY = 5;
+const DRY_RUN_SOURCE_GATE_REASONS = new Set([
+  "source automation disabled",
+  "written republishing permission evidence",
+  "active healthy source",
+]);
+
+export function normalizeCountryCode(value: string | null | undefined) {
+  const normalized = value?.trim().toUpperCase();
+  return normalized && /^[A-Z]{2}$/.test(normalized) ? normalized : null;
+}
+
+export function normalizeLocationLabel(value: string | null | undefined) {
+  const normalized = value?.trim();
+  if (!normalized) return null;
+  return Array.from(normalized).slice(0, 120).join("") || null;
+}
 
 export function getManualSyncSkipReason(
   source: Pick<OpportunitySource, "manualOnly" | "type" | "connectorId">
@@ -105,6 +128,13 @@ function toOpportunityValues(
     status: "draft" as const,
     location: item.location ?? null,
     district: item.district ?? null,
+    townCity: normalizeLocationLabel(item.townCity),
+    region: normalizeLocationLabel(item.region),
+    countryCode: normalizeCountryCode(item.countryCode),
+    workplaceLatitude:
+      item.workplaceLatitude == null ? null : String(item.workplaceLatitude),
+    workplaceLongitude:
+      item.workplaceLongitude == null ? null : String(item.workplaceLongitude),
     deliveryMethod: item.deliveryMethod ?? null,
     isRemoteEligible: item.isRemoteEligible ?? false,
     minAge: item.minAge ?? null,
@@ -256,6 +286,47 @@ export async function validatePublicationUrlDestinations(
   return [...new Set(failures)];
 }
 
+async function validateDryRunUrlDestinations(
+  values: ReturnType<typeof toOpportunityValues>,
+  source: OpportunitySource,
+  context: PublicationUrlContext = {}
+) {
+  const failures: string[] = [];
+  const domains = publicationDomains(source, context);
+  for (const value of [values.canonicalUrl, values.externalApplicationUrl]) {
+    const parsed = parseHttpsUrl(value);
+    if (!parsed) continue;
+    try {
+      let current = parsed;
+      let resolved = false;
+      for (let hop = 0; hop <= 5; hop += 1) {
+        if (!domains.some(domain => hostMatchesDomain(current.hostname, domain)))
+          throw new Error("destination outside approved domains");
+        const response = await fetch(current.toString(), {
+          method: "HEAD",
+          redirect: "manual",
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get("location");
+          if (!location || hop === 5)
+            throw new Error("redirect not safely resolved");
+          current = new URL(location, current);
+          if (current.protocol !== "https:")
+            throw new Error("non-HTTPS redirect");
+          continue;
+        }
+        resolved = true;
+        break;
+      }
+      if (!resolved) throw new Error("destination not validated");
+    } catch {
+      failures.push("validated HTTPS redirect destination");
+    }
+  }
+  return [...new Set(failures)];
+}
+
 export function automaticPublicationFailures(
   values: ReturnType<typeof toOpportunityValues>,
   source: OpportunitySource,
@@ -295,10 +366,13 @@ export function automaticPublicationFailures(
     );
   }
   if (
-    (!values.district || !WARWICKSHIRE_DISTRICTS.has(values.district)) &&
-    !values.isRemoteEligible
+    !hasUkLocationOrRemoteEligibility(
+      values.countryCode,
+      values.isRemoteEligible,
+      values.district
+    )
   )
-    failures.push("Warwickshire district or remote eligibility");
+    failures.push("valid UK location or remote eligibility");
   if (
     values.minAge == null ||
     values.maxAge == null ||
@@ -328,6 +402,11 @@ function materiallyChanged(
     "route",
     "location",
     "district",
+    "townCity",
+    "region",
+    "countryCode",
+    "workplaceLatitude",
+    "workplaceLongitude",
     "deliveryMethod",
     "isRemoteEligible",
     "minAge",
@@ -635,8 +714,24 @@ export async function syncOpportunitySource(
       }
 
       for (const item of stagedItems) {
-        const values = toOpportunityValues(source.id, item, now);
         const existing = existingByRecordId.get(item.sourceRecordId);
+        const [currentSuppression] = existing
+          ? await tx
+              .select({
+                takedownSuppressedAt: opportunities.takedownSuppressedAt,
+              })
+              .from(opportunities)
+              .where(eq(opportunities.id, existing.id))
+              .for("update")
+              .limit(1)
+          : [];
+        // Takedown suppression is durable across source updates: do not refresh
+        // listing content, reset its state, or evaluate automatic publication.
+        if (currentSuppression?.takedownSuppressedAt) {
+          skippedCount += 1;
+          continue;
+        }
+        const values = toOpportunityValues(source.id, item, now);
         const existingLinkId = existing
           ? linkByOpportunityId.get(existing.id)
           : undefined;
@@ -1018,4 +1113,111 @@ export async function syncActiveOpportunitySources(options?: {
     );
   }
   return results;
+}
+
+/** Fetch a source and evaluate every deterministic publication gate without creating
+ * opportunities, organisations, sync runs, audit rows, or verification history. */
+export async function dryRunOpportunitySource(
+  source: OpportunitySource,
+  options: { maxPages?: number; pageSize?: number } = {}
+) {
+  if (source.manualOnly || source.type === "manual" || !source.connectorId)
+    throw new Error("Manual-only sources cannot be fetched by dry-run.");
+  if (!["ashby", "greenhouse", "lever"].includes(source.connectorId))
+    throw new Error(
+      "Dry-run supports Ashby, Greenhouse, or Lever only; Workopia remains manual-only and GOV.UK is not supported."
+    );
+  const connector = createConnector(
+    source.connectorId,
+    resolveConnectorConfig(
+      source.connectorId,
+      (source.connectorConfig ?? {}) as Record<string, string>
+    )
+  );
+  if (!connector)
+    throw new Error(`No connector registered for source ${source.id}`);
+  const records: CanonicalOpportunity[] = [];
+  let cursor: string | null | undefined = null;
+  let pagesFetched = 0;
+  let hasMorePages = false;
+  const maxPages = Math.max(
+    1,
+    Math.min(options.maxPages ?? DRY_RUN_MAX_PAGES, DRY_RUN_MAX_PAGES)
+  );
+  const pageSize = Math.max(
+    1,
+    Math.min(options.pageSize ?? DRY_RUN_MAX_PAGE_SIZE, DRY_RUN_MAX_PAGE_SIZE)
+  );
+  while (pagesFetched < maxPages) {
+    const page = await connector.fetchOpportunities({
+      cursor,
+      pageSize,
+      maxResponseBytes: DRY_RUN_MAX_RESPONSE_BYTES,
+    });
+    if (!Array.isArray(page.items) || records.length + page.items.length > DRY_RUN_MAX_RECORDS)
+      throw new Error(`Dry-run record limit exceeded (${DRY_RUN_MAX_RECORDS}).`);
+    const pageBytes = Buffer.byteLength(JSON.stringify(page.items), "utf8");
+    if (pageBytes > DRY_RUN_MAX_RECORD_BYTES)
+      throw new Error(`Dry-run page response limit exceeded (${DRY_RUN_MAX_RECORD_BYTES} bytes).`);
+    records.push(...page.items);
+    pagesFetched += 1;
+    hasMorePages = Boolean(page.hasMore && page.nextCursor);
+    if (!hasMorePages) break;
+    cursor = page.nextCursor;
+  }
+  const sourceBlockers = [
+    ...(!source.isActive
+      ? ["source inactive; activation is a separate admin action"]
+      : []),
+    ...(source.reliabilityStatus !== "healthy"
+      ? ["source health is not healthy"]
+      : []),
+    ...(!source.autoPublishEnabled
+      ? ["automatic publication disabled (default-off)"]
+      : []),
+    ...(!source.rightsHolderName?.trim() ||
+    !source.permissionEvidenceReference?.trim() ||
+    !source.permissionGrantedAt ||
+    !source.republishingPermissionEvidence?.trim()
+      ? ["complete rights-holder permission evidence and grant date missing"]
+      : []),
+  ];
+  const checked: Array<{ sourceRecordId: string; title: string; wouldPublish: boolean; rejectionReasons: string[] }> = [];
+  for (let start = 0; start < records.length; start += DRY_RUN_CHECK_CONCURRENCY) {
+    const batch = records.slice(start, start + DRY_RUN_CHECK_CONCURRENCY);
+    checked.push(...await Promise.all(batch.map(async item => {
+      const values = toOpportunityValues(source.id, item, new Date());
+      const context = {
+        organisationWebsite: item.organisationWebsite,
+      };
+      const allReasons = [
+        ...automaticPublicationFailures(values, source, new Date(), context),
+        ...await validateDryRunUrlDestinations(values, source, context),
+      ];
+      const reasons = allReasons.filter(
+        reason => !DRY_RUN_SOURCE_GATE_REASONS.has(reason)
+      );
+      const uniqueReasons = [...new Set(reasons)];
+      return {
+        sourceRecordId: item.sourceRecordId,
+        title: item.title,
+        wouldPublish: uniqueReasons.length === 0 && sourceBlockers.length === 0,
+        rejectionReasons: uniqueReasons,
+      };
+    })));
+  }
+  const eligibleIfSourceGatesClearedCount = checked.filter(
+    item => item.rejectionReasons.length === 0
+  ).length;
+  return {
+    sourceId: source.id,
+    complete: !hasMorePages,
+    fetchedCount: records.length,
+    pagesFetched,
+    eligibleIfSourceGatesClearedCount,
+    wouldPublishCount:
+      sourceBlockers.length === 0 ? eligibleIfSourceGatesClearedCount : 0,
+    sourceBlockers,
+    records: checked,
+  };
 }

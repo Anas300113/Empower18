@@ -10,6 +10,21 @@ export const ONBOARDING_DISTRICTS = [
   "Prefer not to say",
 ] as const;
 
+export const ONBOARDING_DISTRICT_SENTINELS = [
+  "Outside Warwickshire",
+  "Prefer not to say",
+] as const;
+
+export function isRealOnboardingDistrict(
+  district: string | null | undefined
+): boolean {
+  return Boolean(
+    district &&
+      (ONBOARDING_DISTRICTS as readonly string[]).includes(district) &&
+      !(ONBOARDING_DISTRICT_SENTINELS as readonly string[]).includes(district)
+  );
+}
+
 export const ONBOARDING_INTERESTS = [
   "People & care",
   "Technology",
@@ -37,6 +52,8 @@ export const onboardingInputSchema = z
     district: z.enum(ONBOARDING_DISTRICTS),
     interests: z.array(z.enum(ONBOARDING_INTERESTS)).min(1).max(8),
     routesOfInterest: z.array(z.enum(ONBOARDING_ROUTES)).min(1).max(6),
+    travelDistancePreference: z.enum(["nearby", "regional", "anywhere"]).nullable().default(null),
+    happyToRelocate: z.boolean().default(false),
   })
   .strict();
 

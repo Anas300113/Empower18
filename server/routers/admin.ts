@@ -1,14 +1,24 @@
 import { TRPCError } from "@trpc/server";
+import { isIP } from "node:net";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { ENV } from "../_core/env";
-import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
-import { listConnectors } from "../_core/connectors/registry";
+import {
+  dryRunOpportunitySource,
+  syncActiveOpportunitySources,
+} from "../_core/connectors/ingestion";
+import {
+  listConnectors,
+  validateConnectorSourceConfig,
+} from "../_core/connectors/registry";
 import { buildRuntimeDiagnostics } from "../runtimeDiagnostics";
 import {
   createDraft,
   createOrganisation,
   createSource,
+  activateSource,
+  getSource,
   expireDueOpportunities,
   PublicationValidationError,
   getAdminDashboard,
@@ -22,11 +32,11 @@ import {
   listSources,
   listVerificationHistory,
   transitionOpportunity,
+  suppressOpportunityForTakedown,
   updateDraft,
   updateOrganisation,
   verifyOpportunity,
   updateSource,
-  WARWICKSHIRE_DISTRICTS,
 } from "../db/opportunities";
 
 const opportunityType = z.enum([
@@ -59,6 +69,30 @@ const reliabilityStatus = z.enum([
   "degraded",
   "unhealthy",
 ]);
+function isPermissionEvidenceReference(value: string) {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    const path = value.replace(/\\/g, "/");
+    return (
+      (path.startsWith("/") || path.includes("/")) &&
+      !path.split("/").some(segment => segment === ".." || segment === ".")
+    );
+  }
+}
+
+const domainName = z.string().trim().min(1).max(253).refine(value => {
+  const domain = value.toLowerCase().replace(/\.$/, "");
+  return isIP(domain) === 0 && domain.length <= 253 && domain.split(".").length >= 2 &&
+    domain.split(".").every(label => label.length >= 1 && label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label));
+}, "Use a bare DNS hostname without scheme, path, wildcard, or port");
 const organisationType = z.enum([
   "employer",
   "training_provider",
@@ -70,8 +104,49 @@ const organisationType = z.enum([
   "other",
 ]);
 
+type OpportunityCoordinates = {
+  workplaceLatitude?: number | null;
+  workplaceLongitude?: number | null;
+};
+
+function validateCoordinatePair(
+  value: OpportunityCoordinates,
+  ctx: z.RefinementCtx
+) {
+  const hasLatitude = value.workplaceLatitude !== undefined;
+  const hasLongitude = value.workplaceLongitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [hasLatitude ? "workplaceLongitude" : "workplaceLatitude"],
+      message: "Workplace latitude and longitude must be supplied together.",
+    });
+    return;
+  }
+  if (
+    hasLatitude &&
+    hasLongitude &&
+    (value.workplaceLatitude === null) !==
+      (value.workplaceLongitude === null)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [
+        value.workplaceLatitude === null
+          ? "workplaceLongitude"
+          : "workplaceLatitude",
+      ],
+      message: "Both workplace coordinates must be set or cleared together.",
+    });
+  }
+}
+
 const dateField = z.coerce.date().nullable().optional();
-const opportunityFields = z.object({
+const grantDateField = z.coerce.date().nullable().optional().refine(
+  date => date == null || (!Number.isNaN(date.getTime()) && date <= new Date()),
+  "Grant date must be valid and no later than today"
+);
+const opportunityFieldsSchema = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().min(1).max(30000),
   summary: z.string().trim().max(1000).nullable().optional(),
@@ -80,6 +155,17 @@ const opportunityFields = z.object({
   route: z.string().trim().max(64).nullable().optional(),
   location: z.string().trim().max(255).nullable().optional(),
   district: z.string().trim().max(64).nullable().optional(),
+  townCity: z.string().trim().max(120).nullable().optional(),
+  region: z.string().trim().max(120).nullable().optional(),
+  countryCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2}$/)
+    .transform(value => value.toUpperCase())
+    .nullable()
+    .optional(),
+  workplaceLatitude: z.number().min(-90).max(90).nullable().optional(),
+  workplaceLongitude: z.number().min(-180).max(180).nullable().optional(),
   deliveryMethod: z.string().trim().max(32).nullable().optional(),
   isRemoteEligible: z.boolean().default(false),
   minAge: z.number().int().min(13).max(100).nullable().optional(),
@@ -104,6 +190,8 @@ const opportunityFields = z.object({
   classificationNeedsReview: z.boolean().optional(),
   organisationId: z.string().uuid().nullable().optional(),
 });
+export const opportunityFields =
+  opportunityFieldsSchema.superRefine(validateCoordinatePair);
 
 const sourceChanges = z.object({
   name: z.string().trim().min(1).max(255),
@@ -125,6 +213,16 @@ const sourceChanges = z.object({
     .optional(),
   authRequired: z.boolean().optional(),
   permittedUse: z.string().trim().max(5000).nullable().optional(),
+  rightsHolderName: z.string().trim().min(2).max(255).nullable().optional(),
+  permissionEvidenceReference: z
+    .string()
+    .trim()
+    .min(8)
+    .max(10000)
+    .refine(isPermissionEvidenceReference, "Use an HTTPS evidence link or a file path")
+    .nullable()
+    .optional(),
+  permissionGrantedAt: grantDateField,
   republishingPermissionEvidence: z
     .string()
     .trim()
@@ -132,11 +230,11 @@ const sourceChanges = z.object({
     .nullable()
     .optional(),
   approvedDomains: z
-    .array(z.string().trim().min(1).max(253))
+    .array(domainName)
     .max(50)
     .optional(),
   approvedRecruitmentProviderDomains: z
-    .array(z.string().trim().min(1).max(253))
+    .array(domainName)
     .max(50)
     .optional(),
   autoPublishEnabled: z.boolean().optional(),
@@ -163,7 +261,7 @@ const sourceChanges = z.object({
 const sourceFields = sourceChanges.extend({
   authRequired: z.boolean().default(false),
   reliabilityStatus: reliabilityStatus.default("unknown"),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean().default(false),
 });
 
 const organisationChanges = z.object({
@@ -195,13 +293,13 @@ function assertPublishable(opportunity: any) {
     failures.push("title and description");
   if (!opportunity.type) failures.push("opportunity type");
   if (
-    (!opportunity.district ||
-      !WARWICKSHIRE_DISTRICTS.includes(
-        opportunity.district as (typeof WARWICKSHIRE_DISTRICTS)[number]
-      )) &&
-    !opportunity.isRemoteEligible
+    !hasUkLocationOrRemoteEligibility(
+      opportunity.countryCode,
+      opportunity.isRemoteEligible,
+      opportunity.district
+    )
   )
-    failures.push("recognised district or remote delivery");
+    failures.push("valid UK location or remote eligibility");
   if (!opportunity.sourceId || !opportunity.canonicalUrl)
     failures.push("official source and canonical URL");
   if (!opportunity.sourceActive) failures.push("active source record");
@@ -285,7 +383,10 @@ export const adminRouter = router({
       .input(
         z.object({
           id: z.string().uuid(),
-          changes: opportunityFields.partial(),
+          changes:
+            opportunityFieldsSchema
+              .partial()
+              .superRefine(validateCoordinatePair),
         })
       )
       .mutation(({ ctx, input }) => {
@@ -387,6 +488,16 @@ export const adminRouter = router({
           reason: input.reason,
         })
       ),
+    suppressForTakedown: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          reason: z.string().trim().min(1).max(2000),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        suppressOpportunityForTakedown(ctx.user.id, input.id, input.reason)
+      ),
     expireDue: adminProcedure.mutation(({ ctx }) =>
       expireDueOpportunities(ctx.user.id)
     ),
@@ -427,11 +538,131 @@ export const adminRouter = router({
           initiatedBy: ctx.user.id,
         })
       ),
+    onboard: adminProcedure
+      .input(
+        z.object({
+          name: z.string().trim().min(1).max(255),
+          provider: z.enum(["ashby", "greenhouse", "lever", "workopia"]),
+          boardName: z.string().trim().min(1).max(255).optional(),
+          rightsHolderName: z.string().trim().min(2).max(255),
+          permissionEvidenceReference: z
+            .string()
+            .trim()
+            .min(8)
+            .max(10000)
+            .refine(
+              isPermissionEvidenceReference,
+              "Use an HTTPS evidence link or a file path"
+            ),
+          permissionGrantedAt: z.coerce.date().refine(date => !Number.isNaN(date.getTime()) && date <= new Date(), "Grant date must be a valid date no later than today"),
+          approvedCanonicalDomains: z
+            .array(domainName)
+            .min(1)
+            .max(50),
+          approvedApplicationDomains: z
+            .array(domainName)
+            .min(1)
+            .max(50),
+          officialUrl: z.string().url().max(512).refine(value => new URL(value).protocol === "https:", "Official URL must use HTTPS").optional(),
+        })
+      )
+      .mutation(({ ctx, input }) => {
+        if (
+          ["ashby", "greenhouse", "lever"].includes(input.provider) &&
+          !input.boardName
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "A provider board/company identifier is required per source.",
+          });
+        if (
+          input.provider === "workopia" &&
+          !input.permissionEvidenceReference.trim()
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia requires rights-holder evidence.",
+          });
+        const connectorConfig =
+          input.provider === "ashby"
+            ? { boardName: input.boardName }
+            : input.provider === "greenhouse"
+              ? { boardToken: input.boardName }
+              : input.provider === "lever"
+                ? { company: input.boardName }
+                : null;
+        return createSource(ctx.user.id, {
+          name: input.name,
+          type: "api",
+          connectorId: input.provider,
+          connectorConfig,
+          officialUrl: input.officialUrl ?? null,
+          rightsHolderName: input.rightsHolderName,
+          permissionEvidenceReference: input.permissionEvidenceReference,
+          permissionGrantedAt: input.permissionGrantedAt,
+          republishingPermissionEvidence: input.permissionEvidenceReference,
+          approvedDomains: input.approvedCanonicalDomains,
+          approvedRecruitmentProviderDomains: input.approvedApplicationDomains,
+          autoPublishEnabled: false,
+          isActive: false,
+          reliabilityStatus: "unknown",
+          manualOnly: input.provider === "workopia",
+        } as any);
+      }),
+    activate: adminProcedure
+      .input(z.object({ id: z.string().uuid() }))
+      .mutation(async ({ ctx, input }) => {
+        const source = await getSource(input.id);
+        if (!source)
+          throw new TRPCError({ code: "NOT_FOUND", message: "Source not found" });
+        if (source.connectorId === "workopia" && source.manualOnly !== true)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia sources must be manual-only before activation.",
+          });
+        try {
+          validateConnectorSourceConfig(source.connectorId, source.connectorConfig);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "Invalid connector configuration.",
+          });
+        }
+        return activateSource(ctx.user.id, input.id);
+      }),
+    dryRun: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          maxPages: z.number().int().min(1).max(20).default(20),
+          pageSize: z.number().int().min(1).max(50).default(50),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const source = await getSource(input.id);
+        if (!source)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Source not found",
+          });
+        return dryRunOpportunitySource(source, input);
+      }),
     create: adminProcedure.input(sourceFields).mutation(({ ctx, input }) => {
       if (input.type === "manual" && input.connectorId)
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Manual sources cannot have an automated connector.",
+        });
+      if (input.connectorId === "workopia" && input.manualOnly === false)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Workopia sources must be manual-only.",
+        });
+      if (input.isActive)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "New sources must be activated through sources.activate.",
         });
       return createSource(ctx.user.id, {
         ...input,
@@ -446,13 +677,64 @@ export const adminRouter = router({
           changes: nonEmptyChanges(sourceChanges),
         })
       )
-      .mutation(({ ctx, input }) => {
+      .mutation(async ({ ctx, input }) => {
+        if (input.changes.isActive === true)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Use sources.activate to activate a source.",
+          });
         if (input.changes.type === "manual" && input.changes.connectorId)
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Manual sources cannot have an automated connector.",
           });
-        return updateSource(ctx.user.id, input.id, input.changes as any);
+        if (
+          input.changes.connectorId === "workopia" &&
+          input.changes.manualOnly === false
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia sources must be manual-only.",
+          });
+        const before = await getSource(input.id);
+        if (!before)
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Source not found",
+          });
+        const resultingType = input.changes.type ?? before.type;
+        const resultingConnectorId =
+          input.changes.connectorId === undefined
+            ? before.connectorId
+            : input.changes.connectorId;
+        const resultingManualOnly =
+          input.changes.manualOnly ??
+          (input.changes.type !== undefined ||
+          input.changes.connectorId !== undefined
+            ? resultingType === "manual" || resultingConnectorId == null
+            : before.manualOnly);
+        if (resultingType === "manual" && resultingConnectorId)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Manual sources cannot have an automated connector.",
+          });
+        const repairingLegacyWorkopia =
+          before.connectorId === "workopia" &&
+          input.changes.isActive === false &&
+          resultingManualOnly !== true;
+        if (
+          resultingConnectorId === "workopia" &&
+          resultingManualOnly !== true &&
+          !repairingLegacyWorkopia
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia sources must be manual-only.",
+          });
+        return updateSource(ctx.user.id, input.id, {
+          ...input.changes,
+          ...(repairingLegacyWorkopia ? { manualOnly: true } : {}),
+        } as any);
       }),
   }),
   organisations: router({

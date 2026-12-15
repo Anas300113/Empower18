@@ -1,7 +1,8 @@
 export const OPPORTUNITY_PAGE_SIZE = 20;
 export const MAX_OPPORTUNITY_PAGE = 10_000;
 
-export type OpportunitySort = "closing_soonest" | "newest" | "title";
+export type OpportunitySort = "closing_soonest" | "newest" | "title" | "travel";
+export type OpportunityArea = "near_me" | "west_midlands" | "uk" | "remote";
 
 export type OpportunityFilterOptions = {
   districts: readonly string[];
@@ -16,6 +17,7 @@ export type OpportunitySearchState = {
   category?: string;
   type?: string;
   district?: string;
+  area?: OpportunityArea;
   sort: OpportunitySort;
   page: number;
 };
@@ -27,7 +29,7 @@ export type ParsedOpportunitySearch = {
 
 export type OpportunitySearchPatch = Partial<
   Record<
-    "q" | "route" | "category" | "type" | "district" | "sort" | "page",
+    "q" | "route" | "category" | "type" | "district" | "area" | "sort" | "page",
     string | number | null
   >
 >;
@@ -38,10 +40,16 @@ const MANAGED_KEYS = new Set([
   "category",
   "type",
   "district",
+  "area",
   "sort",
   "page",
 ]);
-const SORTS = new Set<OpportunitySort>(["closing_soonest", "newest", "title"]);
+const SORTS = new Set<OpportunitySort>([
+  "closing_soonest",
+  "newest",
+  "title",
+  "travel",
+]);
 
 function first(params: URLSearchParams, key: string) {
   return params.getAll(key)[0] ?? undefined;
@@ -75,14 +83,19 @@ export function parseOpportunitySearch(
       ? pageValue
       : 1;
   const rawSort = first(params, "sort") as OpportunitySort | undefined;
-  const sort = rawSort && SORTS.has(rawSort) ? rawSort : "closing_soonest";
+  const sort = rawSort && SORTS.has(rawSort) ? rawSort : "travel";
 
+  const rawArea = first(params, "area");
   const state: OpportunitySearchState = {
     search: query,
     route: enumValue(first(params, "route"), options?.routes),
     category: enumValue(first(params, "category"), options?.categories),
     type: enumValue(first(params, "type"), options?.types),
     district: enumValue(first(params, "district"), options?.districts),
+    area:
+      rawArea && ["near_me", "west_midlands", "uk", "remote"].includes(rawArea)
+        ? (rawArea as OpportunityArea)
+        : undefined,
     sort,
     page,
   };
@@ -96,7 +109,8 @@ export function parseOpportunitySearch(
   if (state.category) normalized.set("category", state.category);
   if (state.type) normalized.set("type", state.type);
   if (state.district) normalized.set("district", state.district);
-  if (state.sort !== "closing_soonest") normalized.set("sort", state.sort);
+  if (state.area) normalized.set("area", state.area);
+  if (state.sort !== "travel") normalized.set("sort", state.sort);
   if (state.page !== 1) normalized.set("page", String(state.page));
 
   return { state, normalizedSearch: normalized.toString() };

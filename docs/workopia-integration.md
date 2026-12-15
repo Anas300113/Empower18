@@ -22,10 +22,10 @@ Create one active `opportunity_sources` row with:
 - `official_url`: `https://workopia.io/graduates/united-kingdom`
 - `api_endpoint`: `https://raw.githubusercontent.com/workopia/UK-Graduate-Jobs/main/.github/scripts/listings.json`
 - `connector_id`: `workopia`
-- `retrieval_schedule`: `daily`
+- `retrieval_schedule`: `hourly` (the scheduled production workflow runs once per hour; configure a lower frequency if the rights-holder requires it)
 - `permitted_use`: `Public Workopia listings snapshot; preserve source attribution and verify listings before publication.`
 - `terms_of_service_url`: `https://workopia.io/terms`
 
-The existing `Opportunity sync` workflow imports active sources on its schedule. Workopia must be ingested by that server-side connector into the reviewed opportunity tables. Empower18 does not commit or republish a Workopia snapshot in its public repository, and no workflow has permission to write third-party listing data.
+The existing `Opportunity sync` workflow imports active sources hourly (`0 * * * *`). This is the expected polling cadence, subject to written provider approval; configure a lower provider-requested limit where applicable. Do not poll or activate Workopia until written approval explicitly covers the hourly cadence or an agreed lower limit as well as republication scope. Workopia must be ingested by that server-side connector into the reviewed opportunity tables. Empower18 does not commit or republish a Workopia snapshot in its public repository, and no workflow has permission to write third-party listing data.
 
 Before activation, the deployment owner must attach written permission evidence to the source record. If permission is not confirmed, keep the source inactive or manual-only. No Workopia API key is needed for the connector.

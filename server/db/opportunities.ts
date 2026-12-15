@@ -33,6 +33,9 @@ import {
   type Organisation,
 } from "../../drizzle/schema";
 import { getDb } from "./index";
+import { validateConnectorSourceConfig } from "../_core/connectors/registry";
+import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
+import { isRealOnboardingDistrict } from "@shared/onboarding";
 
 const WARWICKSHIRE_DISTRICTS = [
   "North Warwickshire",
@@ -63,6 +66,10 @@ export const OPPORTUNITY_CATEGORIES = [
 export type OpportunityListFilters = {
   search?: string;
   district?: string;
+  area?: "near_me" | "west_midlands" | "uk" | "remote";
+  homeDistrict?: string;
+  travelDistancePreference?: "nearby" | "regional" | "anywhere" | null;
+  happyToRelocate?: boolean;
   type?: Opportunity["type"];
   category?: string;
   routes?: string[];
@@ -74,7 +81,7 @@ export type OpportunityListFilters = {
   closingBefore?: Date;
   page?: number;
   pageSize?: number;
-  sort?: "closing_soonest" | "newest" | "title";
+  sort?: "closing_soonest" | "newest" | "title" | "travel";
 };
 
 export class PublicationValidationError extends Error {}
@@ -124,6 +131,10 @@ export async function getPublicCatalogueSummary(now = new Date()) {
         organisationName: organisations.name,
         location: opportunities.location,
         district: opportunities.district,
+        townCity: opportunities.townCity,
+        region: opportunities.region,
+        countryCode: opportunities.countryCode,
+        isRemoteEligible: opportunities.isRemoteEligible,
         minAge: opportunities.minAge,
         maxAge: opportunities.maxAge,
         applicationDeadlineAt: opportunities.applicationDeadlineAt,
@@ -170,7 +181,12 @@ function sourceActiveCondition() {
   );
 }
 
-function listOrder(sort: OpportunityListFilters["sort"]) {
+export function listOrder(
+  sort: OpportunityListFilters["sort"],
+  homeDistrict?: string,
+  travelDistancePreference?: OpportunityListFilters["travelDistancePreference"],
+  happyToRelocate?: boolean
+) {
   if (sort === "newest")
     return [
       desc(opportunities.publishedAt),
@@ -178,6 +194,27 @@ function listOrder(sort: OpportunityListFilters["sort"]) {
     ] as const;
   if (sort === "title")
     return [asc(opportunities.title), asc(opportunities.id)] as const;
+  if (sort === "travel") {
+    const usableHomeDistrict = isRealOnboardingDistrict(homeDistrict)
+      ? homeDistrict
+      : undefined;
+    const regionalPredicate = usableHomeDistrict
+      ? sql`(lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%' OR ${inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)})`
+      : sql`false`;
+    return [
+      sql`CASE
+        WHEN ${usableHomeDistrict ? sql`${opportunities.district} = ${usableHomeDistrict}` : sql`false`} AND ${travelDistancePreference !== "regional"} THEN 0
+        WHEN (${regionalPredicate}) AND ${travelDistancePreference === "regional"} THEN 0
+        WHEN ${usableHomeDistrict ? sql`${opportunities.district} = ${usableHomeDistrict}` : sql`false`} THEN 1
+        WHEN (${regionalPredicate}) THEN ${travelDistancePreference === "anywhere" ? 2 : usableHomeDistrict ? 1 : 0}
+        WHEN ${opportunities.countryCode} = 'GB' THEN ${travelDistancePreference === "anywhere" ? 1 : usableHomeDistrict ? 2 : 0}
+        WHEN ${opportunities.isRemoteEligible} THEN ${happyToRelocate ? 2 : 3}
+        ELSE 4
+      END`,
+      asc(opportunities.title),
+      asc(opportunities.id),
+    ] as const;
+  }
   return [
     asc(opportunities.applicationDeadlineAt),
     desc(opportunities.publishedAt),
@@ -220,6 +257,29 @@ export async function listPublishedOpportunities(
   if (filters.district)
     conditions.push(eq(opportunities.district, filters.district));
   if (filters.type) conditions.push(eq(opportunities.type, filters.type));
+  if (filters.area === "near_me") {
+    if (filters.homeDistrict)
+      conditions.push(eq(opportunities.district, filters.homeDistrict));
+  }
+  if (filters.area === "west_midlands")
+    conditions.push(
+      or(
+        sql`lower(coalesce(${opportunities.region}, '')) LIKE '%west midlands%'`,
+        inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)
+      ) as any
+    );
+  if (filters.area === "uk")
+    conditions.push(
+      or(
+        eq(opportunities.countryCode, "GB"),
+        and(
+          isNull(opportunities.countryCode),
+          inArray(opportunities.district, WARWICKSHIRE_DISTRICTS)
+        )
+      ) as any
+    );
+  if (filters.area === "remote")
+    conditions.push(eq(opportunities.isRemoteEligible, true));
   if (filters.category)
     conditions.push(eq(opportunities.category, filters.category));
   if (filters.minAge !== undefined)
@@ -266,7 +326,14 @@ export async function listPublishedOpportunities(
         eq(opportunitySources.id, opportunities.sourceId)
       )
       .where(where)
-      .orderBy(...listOrder(filters.sort))
+      .orderBy(
+        ...listOrder(
+          filters.sort,
+          filters.homeDistrict,
+          filters.travelDistancePreference,
+          filters.happyToRelocate
+        )
+      )
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db
@@ -576,6 +643,11 @@ const MATERIAL_OPPORTUNITY_FIELDS = [
   "route",
   "location",
   "district",
+  "townCity",
+  "region",
+  "countryCode",
+  "workplaceLatitude",
+  "workplaceLongitude",
   "deliveryMethod",
   "isRemoteEligible",
   "minAge",
@@ -929,6 +1001,58 @@ export async function verifyOpportunity(
   });
 }
 
+export async function suppressOpportunityForTakedown(
+  actorUserId: string,
+  id: string,
+  reason: string
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [before] = await tx
+      .select()
+      .from(opportunities)
+      .where(eq(opportunities.id, id))
+      .limit(1);
+    if (!before) throw new Error("Opportunity not found");
+    if (!before.sourceId || !before.sourceRecordId)
+      throw new Error(
+        "A source-linked listing identity is required for takedown suppression"
+      );
+    const now = new Date();
+    const [updated] = await tx
+      .update(opportunities)
+      .set({
+        takedownSuppressedAt: before.takedownSuppressedAt ?? now,
+        takedownSuppressionReason: reason.trim(),
+        status: "closed",
+        isPublished: false,
+        verifiedBy: null,
+        verifiedAt: null,
+        verificationEvidence: null,
+        autoPublishedAt: null,
+        nextReviewAt: null,
+        updatedAt: now,
+      })
+      .where(eq(opportunities.id, id))
+      .returning();
+    await writeAudit(
+      tx,
+      actorUserId,
+      "opportunity.takedown_suppressed",
+      "opportunity",
+      id,
+      {
+        sourceId: before.sourceId,
+        sourceRecordId: before.sourceRecordId,
+        reason: reason.trim(),
+        suppressedAt: updated.takedownSuppressedAt,
+      }
+    );
+    return updated;
+  });
+}
+
 export async function transitionOpportunity(
   actorUserId: string,
   id: string,
@@ -949,6 +1073,17 @@ export async function transitionOpportunity(
         `Invalid opportunity transition: ${before.status} -> ${to}`
       );
     if (to === "published") {
+      if (
+        !hasUkLocationOrRemoteEligibility(
+          before.countryCode,
+          before.isRemoteEligible,
+          before.district
+        )
+      ) {
+        throw new PublicationValidationError(
+          "Cannot publish without a valid UK location or remote eligibility"
+        );
+      }
       if (!before.sourceId) {
         throw new PublicationValidationError(
           "Cannot publish without an active source record"
@@ -1160,6 +1295,8 @@ export async function createSource(
   return db.transaction(async tx => {
     if (input.type === "manual" && input.connectorId)
       throw new Error("Manual sources cannot have an automated connector");
+    if (input.connectorId === "workopia" && input.manualOnly === false)
+      throw new Error("Workopia sources must be manual-only");
     const [created] = await tx
       .insert(opportunitySources)
       .values({
@@ -1178,6 +1315,55 @@ export async function createSource(
     return created;
   });
 }
+export async function activateSource(actorUserId: string, id: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [source] = await tx
+      .select()
+      .from(opportunitySources)
+      .where(eq(opportunitySources.id, id))
+      .limit(1);
+    if (!source) throw new Error("Source not found");
+    if (source.connectorId === "workopia" && source.manualOnly !== true)
+      throw new Error("Workopia sources must be manual-only before activation");
+    validateConnectorSourceConfig(source.connectorId, source.connectorConfig);
+    if (
+      !source.rightsHolderName?.trim() ||
+      !source.permissionEvidenceReference?.trim() ||
+      !source.permissionGrantedAt
+    )
+      throw new Error(
+        "Source requires rights-holder permission evidence before activation"
+      );
+    if (
+      !source.approvedDomains?.length ||
+      !source.approvedRecruitmentProviderDomains?.length
+    )
+      throw new Error(
+        "Both approved canonical and application domains are required before activation"
+      );
+    const [activated] = await tx
+      .update(opportunitySources)
+      .set({ isActive: true, updatedAt: new Date() })
+      .where(eq(opportunitySources.id, id))
+      .returning();
+    await writeAudit(
+      tx,
+      actorUserId,
+      "source.activated",
+      "opportunity_source",
+      id,
+      {
+        rightsHolderName: source.rightsHolderName,
+        permissionGrantedAt: source.permissionGrantedAt,
+        permissionEvidenceReference: source.permissionEvidenceReference,
+      }
+    );
+    return activated;
+  });
+}
+
 export async function updateSource(
   actorUserId: string,
   id: string,
@@ -1197,6 +1383,26 @@ export async function updateSource(
     const now = new Date();
     if (input.type === "manual" && input.connectorId)
       throw new Error("Manual sources cannot have an automated connector");
+    const resultingConnectorId =
+      input.connectorId === undefined ? before.connectorId : input.connectorId;
+    const resultingType = input.type ?? before.type;
+    const resultingManualOnly =
+      input.manualOnly ??
+      (input.type !== undefined || input.connectorId !== undefined
+        ? resultingType === "manual" || resultingConnectorId == null
+        : before.manualOnly);
+    const repairingLegacyWorkopia =
+      before.connectorId === "workopia" &&
+      input.isActive === false &&
+      resultingManualOnly !== true;
+    if (resultingType === "manual" && resultingConnectorId)
+      throw new Error("Manual sources cannot have an automated connector");
+    if (
+      resultingConnectorId === "workopia" &&
+      resultingManualOnly !== true &&
+      !repairingLegacyWorkopia
+    )
+      throw new Error("Workopia sources must be manual-only");
     const mergedInput = {
       ...input,
       ...(input.connectorConfig !== undefined
@@ -1225,6 +1431,7 @@ export async function updateSource(
       .update(opportunitySources)
       .set({
         ...mergedInput,
+        ...(repairingLegacyWorkopia ? { manualOnly: true } : {}),
         ...(input.type || input.connectorId !== undefined
           ? {
               manualOnly:

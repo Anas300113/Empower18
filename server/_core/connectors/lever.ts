@@ -13,6 +13,7 @@ import type {
   OpportunityConnector,
   SyncOptions,
 } from "./base";
+import { readJsonResponse, readTextExcerpt } from "./bounded-json";
 import { z } from "zod";
 
 const leverPostingSchema = z.object({
@@ -140,13 +141,15 @@ export class LeverConnector implements OpportunityConnector {
     });
 
     if (!response.ok) {
-      const errorBody = await response.text().catch(() => "");
+      const errorBody = await readTextExcerpt(response, 1024).catch(() => "");
       throw new Error(
         `Lever API returned ${response.status}: ${errorBody.slice(0, 200)}`
       );
     }
 
-    const parsed = leverResponseSchema.safeParse(await response.json());
+    const parsed = leverResponseSchema.safeParse(
+      await readJsonResponse(response, options?.maxResponseBytes)
+    );
     if (!parsed.success) {
       throw new Error(
         `Lever API response validation failed: ${parsed.error.message}`
@@ -159,6 +162,7 @@ export class LeverConnector implements OpportunityConnector {
       const description = stripHtml(rawDescription);
       const organisation =
         posting.categories?.department || posting.categories?.team || null;
+      const location = posting.location ?? posting.categories?.location ?? null;
 
       return {
         sourceRecordId: posting.id,
@@ -170,10 +174,12 @@ export class LeverConnector implements OpportunityConnector {
         type: mapLeverType(posting),
         category: null,
         route: null,
-        location: posting.location ?? posting.categories?.location ?? null,
+        location,
         district: null,
         deliveryMethod: null,
-        isRemoteEligible: false,
+        isRemoteEligible:
+          /\bremote\b/i.test(location ?? "") &&
+          !/\bhybrid\b/i.test(location ?? ""),
         minAge: null,
         maxAge: null,
         educationRequirements: null,

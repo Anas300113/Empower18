@@ -12,6 +12,7 @@ import type {
   OpportunityConnector,
   SyncOptions,
 } from "./base";
+import { readJsonResponse, readTextExcerpt } from "./bounded-json";
 import { z } from "zod";
 
 const ashbyJobSchema = z.object({
@@ -98,10 +99,10 @@ export class AshbyConnector implements OpportunityConnector {
   private readonly boardName: string;
 
   constructor(config?: ConnectorConfig) {
-    this.boardName = config?.boardName ?? process.env.ASHBY_BOARD_NAME ?? "";
+    this.boardName = config?.boardName ?? "";
     if (!this.boardName) {
       throw new Error(
-        "Ashby connector requires ASHBY_BOARD_NAME environment variable"
+        "Ashby connector requires a per-source connectorConfig.boardName"
       );
     }
   }
@@ -121,7 +122,7 @@ export class AshbyConnector implements OpportunityConnector {
     }
   }
 
-  async fetchOpportunities(_options?: SyncOptions): Promise<{
+  async fetchOpportunities(options?: SyncOptions): Promise<{
     items: CanonicalOpportunity[];
     nextCursor?: string | null;
     hasMore: boolean;
@@ -140,13 +141,15 @@ export class AshbyConnector implements OpportunityConnector {
     });
 
     if (!response.ok) {
-      const errorBody = await response.text().catch(() => "");
+      const errorBody = await readTextExcerpt(response, 1024).catch(() => "");
       throw new Error(
         `Ashby API returned ${response.status}: ${errorBody.slice(0, 200)}`
       );
     }
 
-    const parsed = ashbyResponseSchema.safeParse(await response.json());
+    const parsed = ashbyResponseSchema.safeParse(
+      await readJsonResponse(response, options?.maxResponseBytes)
+    );
     if (!parsed.success) {
       throw new Error(
         `Ashby API response validation failed: ${parsed.error.message}`
