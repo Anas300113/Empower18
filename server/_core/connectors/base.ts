@@ -152,6 +152,7 @@ export interface OpportunityConnector {
     cursor?: string | null;
     since?: Date | null;
     pageSize?: number;
+    maxResponseBytes?: number;
   }): Promise<{
     items: CanonicalOpportunity[];
     nextCursor?: string | null;
@@ -172,6 +173,8 @@ export interface SyncOptions {
   since?: Date | null;
   pageSize?: number;
   maxPages?: number;
+  /** Optional per-request JSON byte cap, used by read-only dry-runs. */
+  maxResponseBytes?: number;
 }
 
 /** Connector registration metadata */

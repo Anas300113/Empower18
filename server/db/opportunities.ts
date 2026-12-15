@@ -33,6 +33,7 @@ import {
   type Organisation,
 } from "../../drizzle/schema";
 import { getDb } from "./index";
+import { validateConnectorSourceConfig } from "../_core/connectors/registry";
 import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { isRealOnboardingDistrict } from "@shared/onboarding";
 
@@ -1294,6 +1295,8 @@ export async function createSource(
   return db.transaction(async tx => {
     if (input.type === "manual" && input.connectorId)
       throw new Error("Manual sources cannot have an automated connector");
+    if (input.connectorId === "workopia" && input.manualOnly === false)
+      throw new Error("Workopia sources must be manual-only");
     const [created] = await tx
       .insert(opportunitySources)
       .values({
@@ -1312,6 +1315,55 @@ export async function createSource(
     return created;
   });
 }
+export async function activateSource(actorUserId: string, id: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [source] = await tx
+      .select()
+      .from(opportunitySources)
+      .where(eq(opportunitySources.id, id))
+      .limit(1);
+    if (!source) throw new Error("Source not found");
+    if (source.connectorId === "workopia" && source.manualOnly !== true)
+      throw new Error("Workopia sources must be manual-only before activation");
+    validateConnectorSourceConfig(source.connectorId, source.connectorConfig);
+    if (
+      !source.rightsHolderName?.trim() ||
+      !source.permissionEvidenceReference?.trim() ||
+      !source.permissionGrantedAt
+    )
+      throw new Error(
+        "Source requires rights-holder permission evidence before activation"
+      );
+    if (
+      !source.approvedDomains?.length ||
+      !source.approvedRecruitmentProviderDomains?.length
+    )
+      throw new Error(
+        "Both approved canonical and application domains are required before activation"
+      );
+    const [activated] = await tx
+      .update(opportunitySources)
+      .set({ isActive: true, updatedAt: new Date() })
+      .where(eq(opportunitySources.id, id))
+      .returning();
+    await writeAudit(
+      tx,
+      actorUserId,
+      "source.activated",
+      "opportunity_source",
+      id,
+      {
+        rightsHolderName: source.rightsHolderName,
+        permissionGrantedAt: source.permissionGrantedAt,
+        permissionEvidenceReference: source.permissionEvidenceReference,
+      }
+    );
+    return activated;
+  });
+}
+
 export async function updateSource(
   actorUserId: string,
   id: string,
@@ -1331,6 +1383,26 @@ export async function updateSource(
     const now = new Date();
     if (input.type === "manual" && input.connectorId)
       throw new Error("Manual sources cannot have an automated connector");
+    const resultingConnectorId =
+      input.connectorId === undefined ? before.connectorId : input.connectorId;
+    const resultingType = input.type ?? before.type;
+    const resultingManualOnly =
+      input.manualOnly ??
+      (input.type !== undefined || input.connectorId !== undefined
+        ? resultingType === "manual" || resultingConnectorId == null
+        : before.manualOnly);
+    const repairingLegacyWorkopia =
+      before.connectorId === "workopia" &&
+      input.isActive === false &&
+      resultingManualOnly !== true;
+    if (resultingType === "manual" && resultingConnectorId)
+      throw new Error("Manual sources cannot have an automated connector");
+    if (
+      resultingConnectorId === "workopia" &&
+      resultingManualOnly !== true &&
+      !repairingLegacyWorkopia
+    )
+      throw new Error("Workopia sources must be manual-only");
     const mergedInput = {
       ...input,
       ...(input.connectorConfig !== undefined
@@ -1359,6 +1431,7 @@ export async function updateSource(
       .update(opportunitySources)
       .set({
         ...mergedInput,
+        ...(repairingLegacyWorkopia ? { manualOnly: true } : {}),
         ...(input.type || input.connectorId !== undefined
           ? {
               manualOnly:

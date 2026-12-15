@@ -4,6 +4,7 @@ import { GovUkConnector } from "./govuk";
 import { GreenhouseConnector } from "./greenhouse";
 import { LeverConnector } from "./lever";
 import { WorkopiaConnector } from "./workopia";
+import { resolveConnectorConfig } from "./registry";
 import {
   automaticPublicationFailures,
   getManualSyncSkipReason,
@@ -40,6 +41,22 @@ describe("location-label persistence normalization", () => {
 });
 
 describe("opportunity connector API contracts", () => {
+  it("preserves the legacy Ashby board environment fallback for existing sources", () => {
+    vi.stubEnv("ASHBY_BOARD_NAME", "legacy-board");
+    expect(resolveConnectorConfig("ashby")).toMatchObject({
+      boardName: "legacy-board",
+    });
+    expect(
+      resolveConnectorConfig("ashby", { boardName: "" })
+    ).toMatchObject({ boardName: "legacy-board" });
+    expect(
+      resolveConnectorConfig("ashby", { boardName: "per-source-board" })
+    ).toMatchObject({ boardName: "per-source-board" });
+    expect(
+      new AshbyConnector(resolveConnectorConfig("ashby"))
+    ).toBeInstanceOf(AshbyConnector);
+  });
+
   it("auto-publishes only records that pass the source and legitimacy gates", () => {
     const source = {
       autoPublishEnabled: true,
@@ -354,7 +371,9 @@ describe("opportunity connector API contracts", () => {
 
   it("requires explicit public identifiers for board connectors", () => {
     expect(() => new GreenhouseConnector({})).toThrow("GREENHOUSE_BOARD_TOKEN");
-    expect(() => new AshbyConnector({})).toThrow("ASHBY_BOARD_NAME");
+    expect(() => new AshbyConnector({})).toThrow(
+      "per-source connectorConfig.boardName"
+    );
     expect(() => new LeverConnector({})).toThrow("LEVER_COMPANY");
     expect(() => new GovUkConnector({})).toThrow("GOVUK_API_KEY");
   });

@@ -185,6 +185,13 @@
       "breakpoints": false
     },
     {
+      "idx": 26,
+      "version": "7",
+      "when": 1797272739522,
+      "tag": "0026_safe_provider_source_onboarding",
+      "breakpoints": false
+    },
+    {
       "idx": 28,
       "version": "7",
       "when": 1797276400000,
