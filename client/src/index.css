@@ -149,38 +149,14 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .onboarding-actions { margin-top: 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .onboarding-actions .button { min-height: 48px; }
 .progress-checklist { margin: 12px 0; padding-left: 20px; display: grid; gap: 8px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
-.onboard-top { width: 100%; max-width: 1100px; height: 88px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
 .onboarding-card { width: min(100%, 820px); min-height: 610px; margin: 14px auto 0; padding: 35px 42px; border-radius: var(--radius-panel); background: var(--surface); display: flex; flex-direction: column; }
-.progress-caption { display: flex; justify-content: space-between; color: var(--text-secondary); font-size: 13px; }
-.setup-progress { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
-.setup-progress span { height: 6px; border-radius: 3px; background: var(--line); transform-origin: left; }
-.setup-progress span.done { background: var(--navy); }
-.setup-progress span.current { background: var(--orange); animation: fill-progress 400ms var(--ease-standard) both; }
-@keyframes fill-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .onboarding-card h1 { margin: 43px 0 6px; max-width: 580px; font-size: 42px; line-height: 1.12; letter-spacing: -.035em; font-weight: 500; }
-.onboard-helper { margin: 0 0 25px; color: var(--text-secondary); font-size: 16px; }
-.selection-list { width: min(100%, 610px); display: grid; gap: 10px; }
-.selection-card { min-height: 76px; padding: 14px 20px; border: 0; border-radius: 24px; display: flex; align-items: center; gap: 13px; background: var(--panel); text-align: left; font-size: 18px; font-weight: 500; transition: background-color 150ms var(--ease-standard), color 150ms var(--ease-standard); }
-.selection-card:hover:not(.selected) { background: var(--panel-hover); }
-.selection-card.selected { background: var(--navy); color: var(--alabaster); }
-.selection-card > small { margin-left: auto; font-size: 13px; font-weight: 400; }
-.radio-dot { width: 19px; height: 19px; border: 1px solid var(--text-secondary); border-radius: 50%; flex: 0 0 auto; }
-.selection-card.selected .radio-dot { border: 6px solid var(--orange); }
-.skill-step, .location-step { width: min(100%, 610px); }
-.onboard-profile-fields { width: min(100%, 610px); display: grid; grid-template-columns: minmax(0,1.2fr) minmax(130px,.65fr); gap: 0 18px; }
-.onboard-profile-fields .field-label { margin-top: 0; }
-.onboard-profile-fields .text-input { display: block; margin-top: 7px; }
 .chip-cloud { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 25px; }
 .field-label { display: block; margin: 14px 0 7px; font-size: 14px; font-weight: 500; }
 .text-input, .text-area { width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--navy); }
 .text-input { height: 52px; padding: 0 16px; }
 .text-area { min-height: 100px; padding: 13px 15px; resize: vertical; line-height: 1.5; }
 .text-input:focus, .text-area:focus { outline: 2px solid var(--navy); outline-offset: 0; }
-.field-help { display: block; margin-top: 6px; color: var(--text-secondary); font-size: 12px; }
-.travel-options { margin: 22px 0 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 11px; }
-.travel-options legend { margin-bottom: 8px; font-size: 14px; font-weight: 500; }
-.travel-options label { min-height: 44px; padding: 7px 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 7px; background: var(--panel); font-size: 13px; }
-.travel-options input { accent-color: var(--navy); }
 .account-preview { width: min(100%, 610px); }
 .preview-card { min-height: 85px; padding: 15px; border-radius: 20px; display: flex; gap: 13px; align-items: center; background: var(--lilac); }
 .preview-icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--surface); }
@@ -188,13 +164,9 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .privacy-note { margin: 17px 0; display: flex; align-items: flex-start; gap: 8px; color: var(--text-secondary); font-size: 13px; }
 .privacy-note svg { flex: 0 0 auto; color: var(--navy); }
 .full-width { width: 100%; }
-.account-skip { width: 100%; margin-top: 8px; }
-.onboard-actions { margin-top: auto; padding-top: 24px; display: flex; justify-content: space-between; align-items: center; }
-.onboard-actions > div { display: flex; align-items: center; gap: 16px; }
 .form-error { margin: 14px 0 0; display: flex; align-items: flex-start; gap: 8px; color: var(--navy); font-size: 13px; }
 .form-error > span { width: 10px; height: 10px; margin-top: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--orange); }
 .onboard-footnote { margin: auto auto 0; padding-top: 15px; color: var(--text-secondary); font-size: 12px; }
-.mock-signup { width: min(100%, 610px); }
 .mock-preview-note { padding: 13px 15px; border-radius: 14px; display: flex; align-items: flex-start; gap: 10px; background: var(--lilac); color: var(--navy); font-size: 13px; line-height: 1.45; }
 .mock-preview-note svg { flex: 0 0 auto; margin-top: 1px; }
 .mock-preview-note strong { font-weight: 700; }
@@ -581,27 +553,14 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   .progress-labels li > span { width: 22px; height: 22px; }
   .choice-grid { grid-template-columns: 1fr; gap: 8px; }
   .onboarding-actions .button { min-height: 48px; padding: 0 14px; }
-  .onboard-top { height: 68px; }
-  .onboard-top .brand-lockup { font-size: 15px; }
   .onboarding-card { min-height: calc(100svh - 135px); margin-top: 8px; padding: 23px 20px; border-radius: 25px; }
   .onboarding-card h1 { margin-top: 31px; font-size: 34px; }
-  .onboard-helper { font-size: 14px; }
-  .selection-card { min-height: 70px; padding: 12px 14px; font-size: 16px; }
-  .selection-card > small { max-width: 125px; text-align: right; font-size: 11px; }
-  .onboard-actions { align-items: end; }
-  .onboard-actions > div { gap: 3px; }
-  .onboard-actions .button { min-height: 48px; padding: 0 15px; font-size: 14px; }
-  .onboard-actions .text-button { font-size: 12px; }
-  .onboard-profile-fields { grid-template-columns: 1fr; gap: 0; }
-  .onboard-profile-fields .field-label + .field-label { margin-top: 14px; }
   .auth-page { padding: 0 20px calc(20px + env(safe-area-inset-bottom)); }
   .auth-top { height: 70px; }
   .auth-top .brand-lockup { font-size: 15px; }
   .auth-card { margin-top: 8px; padding: 24px 20px; border-radius: 25px; }
   .auth-card h1 { font-size: 34px; }
   .auth-intro { font-size: 14px; }
-  .travel-options { gap: 6px; }
-  .travel-options label { font-size: 11px; }
   .app-shell { display: block; }
   .sidebar { display: none; }
   .app-main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }

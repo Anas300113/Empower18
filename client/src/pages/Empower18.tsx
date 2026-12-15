@@ -3,28 +3,21 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
-  BookOpen,
   Bookmark,
   BriefcaseBusiness,
   Check,
   ChevronDown,
-  CircleHelp,
   ClipboardList,
   Compass,
-  GraduationCap,
   HeartHandshake,
   Home as HomeIcon,
   MapPin,
-  Menu,
   MessageCircle,
   Search,
   Settings2,
   ShieldCheck,
-  Sparkles,
   Target,
-  TrendingUp,
   UserRound,
-  X,
 } from "lucide-react";
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import { signIn } from "@/_core/auth";
@@ -1576,9 +1569,6 @@ function GoalsScreen({ navigate }: { navigate: (path: string) => void }) {
 function TrackerScreen({
   navigate,
 }: {
-  savedIds?: string[];
-  stages?: Record<string, Stage>;
-  setStages?: (x: Record<string, Stage>) => void;
   navigate: (path: string) => void;
 }) {
   const applications = trpc.applications.list.useQuery();
