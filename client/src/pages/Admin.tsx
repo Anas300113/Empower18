@@ -469,14 +469,17 @@ export function Admin() {
       },
       onError: error => toast.error(error.message),
     });
-  const close = trpc.admin.opportunities.close.useMutation({
-    onSuccess: () => {
-      utils.admin.opportunities.list.invalidate();
-      utils.admin.dashboard.invalidate();
-      toast.success("Opportunity closed.");
-    },
-    onError: error => toast.error(error.message),
-  });
+  const suppressForTakedown =
+    trpc.admin.opportunities.suppressForTakedown.useMutation({
+      onSuccess: () => {
+        utils.admin.opportunities.list.invalidate();
+        utils.admin.dashboard.invalidate();
+        toast.success(
+          "Opportunity removed and suppressed from future imports."
+        );
+      },
+      onError: error => toast.error(error.message),
+    });
   const pause = trpc.admin.opportunities.pause.useMutation({
     onSuccess: () => {
       refreshAdmin();
@@ -1029,16 +1032,39 @@ export function Admin() {
                       {item.status === "published" && (
                         <button
                           className="icon-button"
-                          aria-label={`Close ${item.title}`}
+                          aria-label={`Remove ${item.title} from public listing`}
+                          aria-busy={suppressForTakedown.isPending}
+                          title={
+                            suppressForTakedown.isPending
+                              ? "Removing listing…"
+                              : "Remove listing and suppress future imports"
+                          }
+                          disabled={suppressForTakedown.isPending}
                           onClick={() => {
-                            if (window.confirm("Close this opportunity?"))
-                              close.mutate({
+                            const reason = window.prompt(
+                              "Enter the reason for this takedown/removal (required):"
+                            );
+                            if (!reason?.trim()) {
+                              if (reason !== null)
+                                toast.error("A removal reason is required.");
+                              return;
+                            }
+                            if (
+                              window.confirm(
+                                `Remove “${item.title}” from public display and suppress it from future source imports?\n\nReason: ${reason.trim()}`
+                              )
+                            )
+                              suppressForTakedown.mutate({
                                 id: item.id,
-                                reason: "Closed by administrator.",
+                                reason: reason.trim(),
                               });
                           }}
                         >
-                          <X size={16} />
+                          {suppressForTakedown.isPending ? (
+                            <span role="status">Removing…</span>
+                          ) : (
+                            <X size={16} />
+                          )}
                         </button>
                       )}
                       <button
