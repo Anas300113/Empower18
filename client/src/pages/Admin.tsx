@@ -35,6 +35,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
 import {
+  canActivateSource,
   buildSourceOnboardingPayload,
   type SourceOnboardingProvider,
 } from "./sourceOnboardingPayload";
@@ -525,6 +526,13 @@ export function Admin() {
     onSuccess: () => {
       refreshAdmin();
       toast.success("Source status updated.");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const activateSource = trpc.admin.sources.activate.useMutation({
+    onSuccess: () => {
+      refreshAdmin();
+      toast.success("Source activated.");
     },
     onError: error => toast.error(error.message),
   });
@@ -1270,6 +1278,50 @@ export function Admin() {
                       Deactivate
                     </button>
                   )}
+                  {!source.isActive &&
+                    (source.manualOnly || source.connectorId === "workopia" ? (
+                      <span className="field-hint">
+                        Manual-only source; automated activation is disabled.
+                      </span>
+                    ) : (
+                      <div>
+                        {!canActivateSource(source) && (
+                          <small
+                            className="field-hint"
+                            id={`source-activation-requirements-${source.id}`}
+                          >
+                            Activation requires a configured provider, written
+                            permission, and both approved domain lists.
+                          </small>
+                        )}
+                        <button
+                          className="button button-outline"
+                          type="button"
+                          disabled={
+                            activateSource.isPending ||
+                            !canActivateSource(source)
+                          }
+                          aria-label={`Activate ${source.name}`}
+                          aria-describedby={
+                            canActivateSource(source)
+                              ? undefined
+                              : `source-activation-requirements-${source.id}`
+                          }
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Activate ${source.name}? This enables the configured source for sync. Confirm its permission record and approved domains before continuing.`
+                              )
+                            )
+                              activateSource.mutate({ id: source.id });
+                          }}
+                        >
+                          {activateSource.isPending
+                            ? "Activating…"
+                            : "Activate"}
+                        </button>
+                      </div>
+                    ))}
                 </div>
               ))}
               <div className="admin-subpanel" style={{ marginTop: "1rem" }}>
