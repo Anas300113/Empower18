@@ -672,6 +672,9 @@ export function Admin() {
               </Link>
             );
           })}
+          <Link href="/admin/diagnostics" className="admin-nav-link">
+            Runtime diagnostics
+          </Link>
         </nav>
       </div>
       {dashboard.isError && (

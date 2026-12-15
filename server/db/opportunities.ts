@@ -691,6 +691,19 @@ export async function listSyncRuns(sourceId?: string, limit = 100) {
     .limit(Math.min(limit, 200));
 }
 
+export async function listLatestSyncRunsBySource() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db
+    .selectDistinctOn([opportunitySyncRuns.sourceId])
+    .from(opportunitySyncRuns)
+    .orderBy(
+      asc(opportunitySyncRuns.sourceId),
+      desc(opportunitySyncRuns.startedAt),
+      desc(opportunitySyncRuns.id)
+    );
+}
+
 export async function getSyncRun(id: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

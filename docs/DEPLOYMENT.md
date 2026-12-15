@@ -19,6 +19,8 @@ Configure secrets through the deployment provider's secret manager, never source
 - `PORT` may be set by the host; the server defaults to `3000`.
 - `VITE_PUBLIC_ORIGIN` is an optional build-time HTTPS origin for absolute canonical and sitemap references. If it is absent or invalid, the build intentionally omits those absolute references.
 
+To verify the live Supabase target, an owner should inspect `SUPABASE_URL` (or the optional `SUPABASE_PROJECT_REF`) in the selected deployment's protected environment settings and compare its project ref with the administrator-only, read-only `/admin/diagnostics` page. The page exposes only that ref—not the project URL, publishable/service keys, tokens, or raw sync errors—and lists configured source active state plus the latest recorded sync status, timestamps, and counts. It reads existing database records and performs no sync or writes. The deployment environment remains the source of truth; do not copy secret values into tickets or this repository.
+
 Source-specific credentials and maintenance secrets are optional and must remain absent until the source or maintenance feature is explicitly approved and configured. Do not add Workopia credentials or activate a source on the basis of this document.
 
 Database migrations are an operator-controlled step using `MIGRATION_DATABASE_URL` (preferred for direct connections) or `DATABASE_URL`. Review each ordered SQL file against the target first. Do not run migrations as an implicit application startup step. In particular, migration `0024_disable_student_email_preferences.sql` has not been applied to any hosted database by this work.
