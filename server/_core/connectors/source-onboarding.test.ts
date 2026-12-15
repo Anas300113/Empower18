@@ -157,6 +157,29 @@ describe("read-only source onboarding dry run", () => {
     );
   });
 
+  it("marks Lever dry-runs incomplete when maxPages is reached with another page available", async () => {
+    fetchConnector
+      .mockResolvedValueOnce({
+        items: [{
+          sourceRecordId: "lever-page-1", title: "Apprentice", description: "Role details",
+          type: "apprenticeship", canonicalUrl: "https://jobs.example.org/role/1",
+          externalApplicationUrl: "https://jobs.example.org/apply/1", isRemoteEligible: true,
+          minAge: 16, maxAge: 24, applicationDeadlineAt: new Date("2099-01-01T00:00:00Z"),
+        }], hasMore: true, nextCursor: "1",
+      });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+    const result = await dryRunOpportunitySource({
+      ...source, connectorId: "lever", connectorConfig: { company: "example" },
+    } as OpportunitySource, { maxPages: 1 });
+    expect(fetchConnector).toHaveBeenCalledTimes(1);
+    expect(result.complete).toBe(false);
+    expect(result.fetchedCount).toBe(1);
+    expect(result.eligibleIfSourceGatesClearedCount).toBe(1);
+    expect(result.wouldPublishCount).toBe(1);
+    expect(result.records).toHaveLength(1);
+    expect(getDb).not.toHaveBeenCalled();
+  });
+
   it("fails closed on redirects outside the approved domain without requesting the target", async () => {
     fetchConnector.mockResolvedValue({
       items: [{

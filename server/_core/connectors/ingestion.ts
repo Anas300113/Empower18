@@ -1096,6 +1096,7 @@ export async function dryRunOpportunitySource(
   const records: CanonicalOpportunity[] = [];
   let cursor: string | null | undefined = null;
   let pagesFetched = 0;
+  let hasMorePages = false;
   const maxPages = Math.max(
     1,
     Math.min(options.maxPages ?? DRY_RUN_MAX_PAGES, DRY_RUN_MAX_PAGES)
@@ -1117,7 +1118,8 @@ export async function dryRunOpportunitySource(
       throw new Error(`Dry-run page response limit exceeded (${DRY_RUN_MAX_RECORD_BYTES} bytes).`);
     records.push(...page.items);
     pagesFetched += 1;
-    if (!page.hasMore || !page.nextCursor) break;
+    hasMorePages = Boolean(page.hasMore && page.nextCursor);
+    if (!hasMorePages) break;
     cursor = page.nextCursor;
   }
   const sourceBlockers = [
@@ -1166,6 +1168,7 @@ export async function dryRunOpportunitySource(
   ).length;
   return {
     sourceId: source.id,
+    complete: !hasMorePages,
     fetchedCount: records.length,
     pagesFetched,
     eligibleIfSourceGatesClearedCount,
