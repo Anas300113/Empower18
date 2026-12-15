@@ -68,7 +68,7 @@ const organisationType = z.enum([
 ]);
 
 const dateField = z.coerce.date().nullable().optional();
-const opportunityFields = z.object({
+export const opportunityFields = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().min(1).max(30000),
   summary: z.string().trim().max(1000).nullable().optional(),
@@ -79,7 +79,13 @@ const opportunityFields = z.object({
   district: z.string().trim().max(64).nullable().optional(),
   townCity: z.string().trim().max(120).nullable().optional(),
   region: z.string().trim().max(120).nullable().optional(),
-  countryCode: z.string().trim().length(2).transform(value => value.toUpperCase()).nullable().optional(),
+  countryCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2}$/)
+    .transform(value => value.toUpperCase())
+    .nullable()
+    .optional(),
   workplaceLatitude: z.number().min(-90).max(90).nullable().optional(),
   workplaceLongitude: z.number().min(-180).max(180).nullable().optional(),
   deliveryMethod: z.string().trim().max(32).nullable().optional(),
