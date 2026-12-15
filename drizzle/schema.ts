@@ -201,6 +201,10 @@ export const studentProfiles = pgTable(
       .references(() => authUsers.id, { onDelete: "cascade" }),
     ageBand: varchar("age_band", { length: 16 }),
     district: varchar("district", { length: 64 }),
+    travelDistancePreference: varchar("travel_distance_preference", {
+      length: 32,
+    }),
+    happyToRelocate: boolean("happy_to_relocate").notNull().default(false),
     educationLevel: varchar("education_level", { length: 64 }),
     interests: text("interests").array().notNull().default([]),
     routesOfInterest: text("routes_of_interest").array().notNull().default([]),
@@ -362,6 +366,17 @@ export const opportunities = pgTable(
     status: opportunityStatusEnum("status").notNull().default("draft"),
     location: varchar("location", { length: 255 }),
     district: varchar("district", { length: 64 }),
+    townCity: varchar("town_city", { length: 120 }),
+    region: varchar("region", { length: 120 }),
+    countryCode: varchar("country_code", { length: 2 }),
+    workplaceLatitude: numeric("workplace_latitude", {
+      precision: 9,
+      scale: 6,
+    }),
+    workplaceLongitude: numeric("workplace_longitude", {
+      precision: 9,
+      scale: 6,
+    }),
     deliveryMethod: varchar("delivery_method", { length: 32 }),
     isRemoteEligible: boolean("is_remote_eligible").notNull().default(false),
     minAge: integer("min_age"),
@@ -399,6 +414,10 @@ export const opportunities = pgTable(
     classificationNeedsReview: boolean("classification_needs_review")
       .notNull()
       .default(false),
+    takedownSuppressedAt: timestamp("takedown_suppressed_at", {
+      withTimezone: true,
+    }),
+    takedownSuppressionReason: text("takedown_suppression_reason"),
     isPublished: boolean("is_published").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

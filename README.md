@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml)
 
-Empower18 is a Warwickshire-focused platform for young people aged 16–18 to discover opportunities, compare post-18 routes, prepare applications and take a practical next step. It represents university, apprenticeships, T Levels, further education, vocational routes, direct employment and entrepreneurship without assuming that one route is right for everyone.
+Empower18 helps young people aged 16–18 discover opportunities across the UK, compare post-18 routes, prepare applications and take a practical next step. It represents university, apprenticeships, T Levels, further education, vocational routes, direct employment and entrepreneurship without assuming that one route is right for everyone.
 
 The student workspace is under `/app/*`. The current application includes Supabase Auth, PostgreSQL through Drizzle, Express/tRPC procedures, source-aware opportunity ingestion and publication controls, saved opportunities, a private application tracker, authenticated onboarding, admin audit workflows and a structured private CV builder at `/app/cv`.
 

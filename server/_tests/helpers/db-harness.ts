@@ -9,7 +9,6 @@
  * database named `empower18_qa_<random>`.
  */
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 
@@ -39,10 +38,12 @@ export const MIGRATION_FILES = [
   "0022_block_unauthorised_workopia_republishing.sql",
   "0023_source_url_authenticity_allowlists.sql",
   "0024_disable_student_email_preferences.sql",
+  "0025_uk_wide_location_and_travel_preferences.sql",
   "0026_safe_provider_source_onboarding.sql",
+  "0028_durable_listing_takedown_suppression.sql",
 ].map(file =>
   path.resolve(import.meta.dirname, "../../../drizzle/migrations", file)
-).filter(existsSync);
+);
 
 export type DisposableDb = {
   sql: postgres.Sql;

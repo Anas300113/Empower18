@@ -1,3 +1,5 @@
+import { hasRecognizedUkDistrict } from "./location-eligibility";
+
 export type PublicSeoRoute = {
   title: string;
   description: string;
@@ -25,6 +27,8 @@ export type JobPostingCandidate = {
   organisationWebsite: string | null;
   location: string | null;
   district: string | null;
+  countryCode?: string | null;
+  isRemoteEligible?: boolean | null;
   sourceActive: boolean;
   sourceReliability: string | null;
 };
@@ -99,6 +103,9 @@ export function createJobPostingJsonLd(
   const title = item.title.trim();
   const description = item.description.trim();
   const location = item.district?.trim() || item.location?.trim();
+  const countryCode =
+    item.countryCode?.trim().toUpperCase() ||
+    (hasRecognizedUkDistrict(item.district) ? "GB" : null);
 
   if (
     !origin ||
@@ -146,7 +153,7 @@ export function createJobPostingJsonLd(
       address: {
         "@type": "PostalAddress",
         addressLocality: location,
-        addressCountry: "GB",
+        ...(countryCode ? { addressCountry: countryCode } : {}),
       },
     },
     url: `${origin}/app/opening/${encodeURIComponent(item.id)}`,

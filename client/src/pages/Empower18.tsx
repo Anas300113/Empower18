@@ -37,6 +37,7 @@ import { formatDeadlineCountdown, isDeadlineUrgent } from "@shared/deadlines";
 import { authRedirectPath } from "@shared/redirects";
 import { applyOpportunityMetadata, applyWorkspaceMetadata } from "@/lib/routeMetadata";
 import type { JobPostingCandidate } from "@shared/seo";
+import { opportunityLocationLabel } from "@shared/location-label";
 import {
   OPPORTUNITY_PAGE_SIZE,
   parseOpportunitySearch,
@@ -91,6 +92,10 @@ type OpportunityApiItem = {
   route?: string | null;
   location?: string | null;
   district?: string | null;
+  townCity?: string | null;
+  region?: string | null;
+  countryCode?: string | null;
+  isRemoteEligible?: boolean;
   deliveryMethod?: string | null;
   requiredSkills?: string[];
   minAge?: number | null;
@@ -139,7 +144,7 @@ function toOpening(item: OpportunityApiItem): Opening {
     category,
     title: item.title,
     employer: item.organisationName || "Organisation not supplied",
-    location: item.district || item.location || "Location not supplied",
+    location: opportunityLocationLabel(item),
     detail: [item.route || item.type.replaceAll("_", " "), item.deliveryMethod]
       .filter(Boolean)
       .join(" · "),
@@ -262,7 +267,7 @@ function Welcome() {
     },
     {
       title: "Jobs",
-      description: "Explore local opportunities",
+      description: "Explore opportunities across the UK",
       color: "mint",
       letter: "J",
       filter: { route: "Employment" },
@@ -308,7 +313,7 @@ function Welcome() {
             <span>step after school.</span>
           </h1>
           <p>
-            Explore opportunities across Warwickshire and use your workspace to
+            Explore opportunities across the UK and use your workspace to
             plan your next step after school.
           </p>
           <div className="hero-actions">
@@ -430,7 +435,7 @@ function Welcome() {
                     </button>
                   </h3>
                   <p className="catalogue-card-location">
-                    {item.district || item.location || "Location not supplied"}
+                    {opportunityLocationLabel(item)}
                     {item.minAge != null &&
                       item.maxAge != null &&
                       ` · Ages ${item.minAge}–${item.maxAge}`}
@@ -957,6 +962,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
       category: searchState.category,
       type: (searchState.type || undefined) as never,
       district: (searchState.district || undefined) as never,
+      area: searchState.area,
       page: searchState.page,
       pageSize: OPPORTUNITY_PAGE_SIZE,
       sort: searchState.sort,
@@ -1011,6 +1017,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
       category: null,
       type: null,
       district: null,
+      area: null,
       sort: null,
     });
   };
@@ -1022,7 +1029,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
       <div className="page-heading">
         <h1>Find the role.</h1>
         <p>
-          Published opportunities across Warwickshire.{" "}
+          Published opportunities across the UK.{" "}
           <span className="sample-tag">Live catalogue</span>
         </p>
       </div>
@@ -1056,6 +1063,12 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
           ))}
         </div>
         <label className="select-wrap">
+          <span className="sr-only">Location area</span>
+          <select value={searchState.area ?? ""} onChange={event => updateParams({ area: event.target.value || null })}>
+            <option value="">All areas</option><option value="near_me">Near me</option><option value="west_midlands">West Midlands</option><option value="uk">Anywhere in the UK</option><option value="remote">Remote</option>
+          </select><ChevronDown size={15} />
+        </label>
+        <label className="select-wrap">
           <span className="sr-only">District</span>
           <select
             value={searchState.district ?? ""}
@@ -1063,7 +1076,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
               updateParams({ district: event.target.value || null })
             }
           >
-            <option value="">All Warwickshire</option>
+            <option value="">All districts</option>
             {(filters.data?.districts || []).map(item => (
               <option key={item}>{item}</option>
             ))}
@@ -1111,6 +1124,7 @@ function PathwaysScreen({ navigate }: { navigate: (path: string) => void }) {
             <option value="closing_soonest">Closing soonest</option>
             <option value="newest">Newest</option>
             <option value="title">A–Z</option>
+            <option value="travel">Near / travel preference first</option>
           </select>
           <ChevronDown size={15} />
         </label>
@@ -1629,7 +1643,7 @@ function TrackerScreen({
                     >
                       <strong>{item.opportunity.title}</strong>
                       <span>
-                        {item.opportunity.location || "Location not supplied"}
+                        {opportunityLocationLabel(item.opportunity)}
                       </span>
                     </button>
                     <span className="tracker-deadline">

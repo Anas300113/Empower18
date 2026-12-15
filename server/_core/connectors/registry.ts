@@ -126,7 +126,14 @@ export function resolveConnectorConfig(
         return {};
     }
   })();
-  return { ...defaults, ...overrides };
+  const resolved = { ...defaults, ...overrides };
+  if (connectorId === "ashby" && !resolved.boardName?.trim()) {
+    // Compatibility for already-active sources created before boardName was
+    // stored per source. New activation still requires explicit config.
+    const legacyBoardName = process.env.ASHBY_BOARD_NAME?.trim();
+    if (legacyBoardName) resolved.boardName = legacyBoardName;
+  }
+  return resolved;
 }
 
 /** Backwards-compatible resolver for callers that only need a secret credential. */
