@@ -69,6 +69,29 @@ const registrations: ConnectorRegistration[] = [
   },
 ];
 
+/** Validate the per-source identifiers required by registered API connectors. */
+export function validateConnectorSourceConfig(
+  connectorId: string | null | undefined,
+  config: unknown
+): void {
+  if (!connectorId) return;
+  const identifiers: Record<string, string> = {
+    ashby: "boardName",
+    greenhouse: "boardToken",
+    lever: "company",
+  };
+  const requiredKey = identifiers[connectorId];
+  if (!requiredKey) return;
+  const value =
+    config && typeof config === "object"
+      ? (config as Record<string, unknown>)[requiredKey]
+      : undefined;
+  if (typeof value !== "string" || !value.trim())
+    throw new Error(
+      `${connectorId} source requires a non-empty connectorConfig.${requiredKey}`
+    );
+}
+
 export function listConnectors(): ConnectorRegistration[] {
   return registrations;
 }

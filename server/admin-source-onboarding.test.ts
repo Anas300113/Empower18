@@ -201,6 +201,32 @@ describe("admin source onboarding", () => {
     expect(mocks.updateSource).not.toHaveBeenCalled();
   });
 
+  it("repairs a legacy Workopia source by deactivating it and forcing manual-only", async () => {
+    mocks.getSource.mockResolvedValue({
+      type: "api",
+      connectorId: "workopia",
+      manualOnly: false,
+      isActive: true,
+    });
+    mocks.updateSource.mockResolvedValue({
+      connectorId: "workopia",
+      manualOnly: true,
+      isActive: false,
+    });
+    const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+    await caller.admin.sources.update({
+      id: "00000000-0000-4000-8000-000000000001",
+      changes: { isActive: false },
+    });
+
+    expect(mocks.updateSource).toHaveBeenCalledWith(
+      ADMIN_USER.id,
+      "00000000-0000-4000-8000-000000000001",
+      { isActive: false, manualOnly: true }
+    );
+  });
+
   it("preserves ordinary partial-update behavior for other providers", async () => {
     const before = {
       type: "api",
@@ -224,10 +250,12 @@ describe("admin source onboarding", () => {
     );
   });
 
-  it("routes Workopia activation requests through the guarded activation operation", async () => {
-    mocks.activateSource.mockRejectedValue(
-      new Error("Workopia sources must be manual-only before activation")
-    );
+  it("rejects legacy non-manual Workopia activation at the route boundary", async () => {
+    mocks.getSource.mockResolvedValue({
+      connectorId: "workopia",
+      connectorConfig: null,
+      manualOnly: false,
+    });
     const caller = appRouter.createCaller(makeContext(ADMIN_USER));
 
     await expect(
@@ -235,17 +263,18 @@ describe("admin source onboarding", () => {
         id: "00000000-0000-4000-8000-000000000001",
       })
     ).rejects.toThrow("Workopia sources must be manual-only before activation");
-    expect(mocks.activateSource).toHaveBeenCalledWith(
-      ADMIN_USER.id,
-      "00000000-0000-4000-8000-000000000001"
-    );
+    expect(mocks.activateSource).not.toHaveBeenCalled();
   });
 
   it("allows activation of a non-Workopia source through the dedicated operation", async () => {
     const source = {
       id: "00000000-0000-4000-8000-000000000001",
+      connectorId: "ashby",
+      connectorConfig: { boardName: "valid-board" },
+      manualOnly: false,
       isActive: true,
     };
+    mocks.getSource.mockResolvedValue(source);
     mocks.activateSource.mockResolvedValue(source);
     const caller = appRouter.createCaller(makeContext(ADMIN_USER));
 
@@ -254,6 +283,57 @@ describe("admin source onboarding", () => {
     ).resolves.toEqual(source);
     expect(mocks.activateSource).toHaveBeenCalledWith(ADMIN_USER.id, source.id);
   });
+
+  it.each([
+    ["ashby", {}],
+    ["ashby", { boardName: "  " }],
+    ["greenhouse", { boardToken: "" }],
+    ["lever", null],
+  ])(
+    "rejects activation with missing %s connector identifiers",
+    async (connectorId, connectorConfig) => {
+      const source = {
+        id: "00000000-0000-4000-8000-000000000001",
+        connectorId,
+        connectorConfig,
+        manualOnly: false,
+      };
+      mocks.getSource.mockResolvedValue(source);
+      const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+      await expect(
+        caller.admin.sources.activate({ id: source.id })
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+      expect(mocks.activateSource).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ["ashby", { boardName: "example-board" }],
+    ["greenhouse", { boardToken: "example-board" }],
+    ["lever", { company: "example-company" }],
+  ])(
+    "allows activation with valid %s connector identifiers",
+    async (connectorId, connectorConfig) => {
+      const source = {
+        id: "00000000-0000-4000-8000-000000000001",
+        connectorId,
+        connectorConfig,
+        manualOnly: false,
+      };
+      mocks.getSource.mockResolvedValue(source);
+      mocks.activateSource.mockResolvedValue({ ...source, isActive: true });
+      const caller = appRouter.createCaller(makeContext(ADMIN_USER));
+
+      await caller.admin.sources.activate({ id: source.id });
+      expect(mocks.activateSource).toHaveBeenCalledWith(
+        ADMIN_USER.id,
+        source.id
+      );
+    }
+  );
 
   it("denies students before source onboarding can create a record", async () => {
     const caller = appRouter.createCaller(makeContext(STUDENT_A));

@@ -3,7 +3,10 @@ import { isIP } from "node:net";
 import { z } from "zod";
 import { adminProcedure, router } from "../_core/trpc";
 import { syncActiveOpportunitySources } from "../_core/connectors/ingestion";
-import { listConnectors } from "../_core/connectors/registry";
+import {
+  listConnectors,
+  validateConnectorSourceConfig,
+} from "../_core/connectors/registry";
 import { dryRunOpportunitySource } from "../_core/connectors/ingestion";
 import {
   createDraft,
@@ -519,7 +522,25 @@ export const adminRouter = router({
       }),
     activate: adminProcedure
       .input(z.object({ id: z.string().uuid() }))
-      .mutation(({ ctx, input }) => activateSource(ctx.user.id, input.id)),
+      .mutation(async ({ ctx, input }) => {
+        const source = await getSource(input.id);
+        if (!source)
+          throw new TRPCError({ code: "NOT_FOUND", message: "Source not found" });
+        if (source.connectorId === "workopia" && source.manualOnly !== true)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Workopia sources must be manual-only before activation.",
+          });
+        try {
+          validateConnectorSourceConfig(source.connectorId, source.connectorConfig);
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof Error ? error.message : "Invalid connector configuration.",
+          });
+        }
+        return activateSource(ctx.user.id, input.id);
+      }),
     dryRun: adminProcedure
       .input(
         z.object({
@@ -607,15 +628,23 @@ export const adminRouter = router({
             code: "BAD_REQUEST",
             message: "Manual sources cannot have an automated connector.",
           });
+        const repairingLegacyWorkopia =
+          before.connectorId === "workopia" &&
+          input.changes.isActive === false &&
+          resultingManualOnly !== true;
         if (
           resultingConnectorId === "workopia" &&
-          resultingManualOnly !== true
+          resultingManualOnly !== true &&
+          !repairingLegacyWorkopia
         )
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Workopia sources must be manual-only.",
           });
-        return updateSource(ctx.user.id, input.id, input.changes as any);
+        return updateSource(ctx.user.id, input.id, {
+          ...input.changes,
+          ...(repairingLegacyWorkopia ? { manualOnly: true } : {}),
+        } as any);
       }),
   }),
   organisations: router({

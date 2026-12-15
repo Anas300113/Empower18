@@ -33,6 +33,7 @@ import {
   type Organisation,
 } from "../../drizzle/schema";
 import { getDb } from "./index";
+import { validateConnectorSourceConfig } from "../_core/connectors/registry";
 
 const WARWICKSHIRE_DISTRICTS = [
   "North Warwickshire",
@@ -1179,6 +1180,7 @@ export async function activateSource(actorUserId: string, id: string) {
     if (!source) throw new Error("Source not found");
     if (source.connectorId === "workopia" && source.manualOnly !== true)
       throw new Error("Workopia sources must be manual-only before activation");
+    validateConnectorSourceConfig(source.connectorId, source.connectorConfig);
     if (
       !source.rightsHolderName?.trim() ||
       !source.permissionEvidenceReference?.trim() ||
@@ -1242,9 +1244,17 @@ export async function updateSource(
       (input.type !== undefined || input.connectorId !== undefined
         ? resultingType === "manual" || resultingConnectorId == null
         : before.manualOnly);
+    const repairingLegacyWorkopia =
+      before.connectorId === "workopia" &&
+      input.isActive === false &&
+      resultingManualOnly !== true;
     if (resultingType === "manual" && resultingConnectorId)
       throw new Error("Manual sources cannot have an automated connector");
-    if (resultingConnectorId === "workopia" && resultingManualOnly !== true)
+    if (
+      resultingConnectorId === "workopia" &&
+      resultingManualOnly !== true &&
+      !repairingLegacyWorkopia
+    )
       throw new Error("Workopia sources must be manual-only");
     const mergedInput = {
       ...input,
@@ -1274,6 +1284,7 @@ export async function updateSource(
       .update(opportunitySources)
       .set({
         ...mergedInput,
+        ...(repairingLegacyWorkopia ? { manualOnly: true } : {}),
         ...(input.type || input.connectorId !== undefined
           ? {
               manualOnly:
