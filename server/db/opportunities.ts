@@ -929,6 +929,58 @@ export async function verifyOpportunity(
   });
 }
 
+export async function suppressOpportunityForTakedown(
+  actorUserId: string,
+  id: string,
+  reason: string
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.transaction(async tx => {
+    const [before] = await tx
+      .select()
+      .from(opportunities)
+      .where(eq(opportunities.id, id))
+      .limit(1);
+    if (!before) throw new Error("Opportunity not found");
+    if (!before.sourceId || !before.sourceRecordId)
+      throw new Error(
+        "A source-linked listing identity is required for takedown suppression"
+      );
+    const now = new Date();
+    const [updated] = await tx
+      .update(opportunities)
+      .set({
+        takedownSuppressedAt: before.takedownSuppressedAt ?? now,
+        takedownSuppressionReason: reason.trim(),
+        status: "closed",
+        isPublished: false,
+        verifiedBy: null,
+        verifiedAt: null,
+        verificationEvidence: null,
+        autoPublishedAt: null,
+        nextReviewAt: null,
+        updatedAt: now,
+      })
+      .where(eq(opportunities.id, id))
+      .returning();
+    await writeAudit(
+      tx,
+      actorUserId,
+      "opportunity.takedown_suppressed",
+      "opportunity",
+      id,
+      {
+        sourceId: before.sourceId,
+        sourceRecordId: before.sourceRecordId,
+        reason: reason.trim(),
+        suppressedAt: updated.takedownSuppressedAt,
+      }
+    );
+    return updated;
+  });
+}
+
 export async function transitionOpportunity(
   actorUserId: string,
   id: string,

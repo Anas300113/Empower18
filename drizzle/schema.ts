@@ -393,6 +393,10 @@ export const opportunities = pgTable(
     classificationNeedsReview: boolean("classification_needs_review")
       .notNull()
       .default(false),
+    takedownSuppressedAt: timestamp("takedown_suppressed_at", {
+      withTimezone: true,
+    }),
+    takedownSuppressionReason: text("takedown_suppression_reason"),
     isPublished: boolean("is_published").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

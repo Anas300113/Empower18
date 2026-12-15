@@ -48,6 +48,24 @@ describe("opportunity API authorization", () => {
     });
   });
 
+  it("keeps durable takedown suppression admin-only and requires a reason", async () => {
+    const studentCaller = appRouter.createCaller(makeContext(STUDENT_A));
+    await expect(
+      studentCaller.admin.opportunities.suppressForTakedown({
+        id: "00000000-0000-4000-8000-000000000001",
+        reason: "Rights-holder removal request.",
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const adminCaller = appRouter.createCaller(makeContext(ADMIN_USER));
+    await expect(
+      adminCaller.admin.opportunities.suppressForTakedown({
+        id: "00000000-0000-4000-8000-000000000001",
+        reason: "   ",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it("rejects unauthenticated saves", async () => {
     const caller = appRouter.createCaller(makeContext(null));
     await expect(

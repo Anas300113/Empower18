@@ -22,6 +22,7 @@ import {
   listSources,
   listVerificationHistory,
   transitionOpportunity,
+  suppressOpportunityForTakedown,
   updateDraft,
   updateOrganisation,
   verifyOpportunity,
@@ -386,6 +387,16 @@ export const adminRouter = router({
         transitionOpportunity(ctx.user.id, input.id, "closed", {
           reason: input.reason,
         })
+      ),
+    suppressForTakedown: adminProcedure
+      .input(
+        z.object({
+          id: z.string().uuid(),
+          reason: z.string().trim().min(1).max(2000),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        suppressOpportunityForTakedown(ctx.user.id, input.id, input.reason)
       ),
     expireDue: adminProcedure.mutation(({ ctx }) =>
       expireDueOpportunities(ctx.user.id)
