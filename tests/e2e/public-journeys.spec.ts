@@ -12,6 +12,13 @@ test.describe("public student journeys", () => {
     await expect(
       page.getByRole("button", { name: /browse pathways/i })
     ).toBeVisible();
+    const logo = page.locator('img[src="/empower18-bear-logo.png"]').first();
+    await expect(logo).toBeVisible();
+    await expect
+      .poll(() =>
+        logo.evaluate(image => (image as HTMLImageElement).naturalWidth)
+      )
+      .toBeGreaterThan(0);
     await expect(page.getByText(/sample date · check source/i)).toHaveCount(0);
     await expect(page.locator(".proof-row")).not.toContainText(
       /routes to explore|deadline tracking|for every student/i

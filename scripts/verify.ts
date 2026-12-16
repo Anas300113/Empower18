@@ -11,7 +11,7 @@ for (const name of ["DATABASE_URL", "MIGRATION_DATABASE_URL"]) {
 }
 const pnpm = process.env.npm_execpath;
 if (!pnpm) throw new Error("Use pnpm verify");
-const env = {
+const env: NodeJS.ProcessEnv = {
   ...process.env,
   DATABASE_URL: url,
   MIGRATION_DATABASE_URL: url,
@@ -70,6 +70,18 @@ for (const file of execFileSync(
   if (!testedFiles.has(file))
     throw new Error("Missing test result for " + file);
 }
+// Nitro's Vercel preset writes to a different directory from the local server.
+env.NITRO_PRESET = "vercel";
+run("build:static");
+const deployed = ".vercel/output/static/";
+const logo = "empower18-bear-logo.png";
+if (
+  !readFileSync(deployed + logo).equals(readFileSync("client/public/" + logo))
+)
+  throw new Error("Vercel output is missing the original logo");
+if (!readFileSync(deployed + "robots.txt", "utf8").includes("Disallow: /app/"))
+  throw new Error("Vercel output is missing the workspace crawler policy");
+env.NITRO_PRESET = "node-server";
 run("build");
 run("test:e2e");
 run("exec", "playwright", "test", "-c", "playwright.integration.config.ts");

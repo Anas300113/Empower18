@@ -2,12 +2,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { createPublicSitemap, resolvePublicOrigin } from "../shared/seo";
 
-const outputDir = path.resolve(process.cwd(), ".output/public");
+const preset = process.env.NITRO_PRESET;
+const vercel = preset
+  ? preset.startsWith("vercel")
+  : process.env.VERCEL === "1";
+const outputDir = path.resolve(
+  process.cwd(),
+  vercel ? ".vercel/output/static" : ".output/public"
+);
 const sourcePublicDir = path.resolve(process.cwd(), "client/public");
 const robotsPath = path.join(outputDir, "robots.txt");
 const sitemapPath = path.join(outputDir, "sitemap.xml");
 
-fs.mkdirSync(outputDir, { recursive: true });
+if (!fs.existsSync(path.join(outputDir, "index.html"))) {
+  throw new Error(`Expected a built client in ${outputDir}`);
+}
 if (fs.existsSync(sourcePublicDir)) {
   fs.cpSync(sourcePublicDir, outputDir, { recursive: true, force: true });
 }
