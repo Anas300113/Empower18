@@ -1,10 +1,13 @@
 import { ArrowRight, ShieldCheck } from "lucide-react";
-import { trpc } from "@/lib/trpc";
+import type { inferRouterInputs } from "@trpc/server";
+import { trpc, type AppRouter } from "@/lib/trpc";
 import { toast } from "sonner";
 import { opportunityLocationLabel } from "@shared/location-label";
 import { Button, EmptyState } from "@/pages/workspace/components/controls";
 import { formatOpportunityDate } from "@/pages/workspace/opportunity";
 
+type ApplicationStage =
+  inferRouterInputs<AppRouter>["applications"]["updateStage"]["stage"];
 type Stage =
   | "Saved"
   | "Preparing"
@@ -13,6 +16,20 @@ type Stage =
   | "Offer"
   | "Rejected"
   | "Withdrawn";
+
+const stageLabels = {
+  interested: "Saved",
+  started: "Preparing",
+  submitted: "Applied",
+  under_review: "Applied",
+  interview: "Interview",
+  offer: "Offer",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+} satisfies Record<ApplicationStage, Stage>;
+
+const visualStages = [...new Set(Object.values(stageLabels))];
+const stages = Object.keys(stageLabels) as ApplicationStage[];
 
 export default function TrackerScreen({
   navigate,
@@ -28,25 +45,6 @@ export default function TrackerScreen({
     },
     onError: error => toast.error(error.message),
   });
-  const stageLabels: Record<string, Stage> = {
-    interested: "Saved",
-    started: "Preparing",
-    submitted: "Applied",
-    under_review: "Applied",
-    interview: "Interview",
-    offer: "Offer",
-    rejected: "Rejected",
-    withdrawn: "Withdrawn",
-  };
-  const visualStages: Stage[] = [
-    "Saved",
-    "Preparing",
-    "Applied",
-    "Interview",
-    "Offer",
-    "Rejected",
-    "Withdrawn",
-  ];
   const items = applications.data || [];
   return (
     <>
@@ -146,23 +144,18 @@ export default function TrackerScreen({
                       <select
                         aria-label={`Stage for ${item.opportunity.title}`}
                         value={item.stage}
-                        onChange={e =>
-                          updateStage.mutate({
-                            applicationId: item.id,
-                            stage: e.target.value as never,
-                          })
-                        }
+                        onChange={e => {
+                          const next = stages.find(
+                            value => value === e.target.value
+                          );
+                          if (next)
+                            updateStage.mutate({
+                              applicationId: item.id,
+                              stage: next,
+                            });
+                        }}
                       >
-                        {[
-                          "interested",
-                          "started",
-                          "submitted",
-                          "under_review",
-                          "interview",
-                          "offer",
-                          "rejected",
-                          "withdrawn",
-                        ].map(value => (
+                        {stages.map(value => (
                           <option key={value} value={value}>
                             {value.replaceAll("_", " ")}
                           </option>

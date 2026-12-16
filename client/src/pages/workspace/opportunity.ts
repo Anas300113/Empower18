@@ -1,3 +1,5 @@
+import type { inferRouterOutputs } from "@trpc/server";
+import type { AppRouter } from "@/lib/trpc";
 import { formatDeadlineCountdown } from "@shared/deadlines";
 import { opportunityLocationLabel } from "@shared/location-label";
 
@@ -31,36 +33,8 @@ export type Opening = {
   maxAge?: number | null;
 };
 
-export type OpportunityApiItem = {
-  id: string;
-  title: string;
-  description: string;
-  summary?: string | null;
-  type: string;
-  category?: string | null;
-  route?: string | null;
-  location?: string | null;
-  district?: string | null;
-  townCity?: string | null;
-  region?: string | null;
-  countryCode?: string | null;
-  isRemoteEligible?: boolean;
-  deliveryMethod?: string | null;
-  requiredSkills?: string[];
-  minAge?: number | null;
-  maxAge?: number | null;
-  educationRequirements?: string | null;
-  qualificationRequirements?: string | null;
-  compensationText?: string | null;
-  applicationDeadlineAt?: string | Date | null;
-  externalApplicationUrl?: string | null;
-  canonicalUrl?: string | null;
-  organisationName?: string | null;
-  sourceName?: string | null;
-  sourceOfficialUrl?: string | null;
-  sourceLastChecked?: string | Date | null;
-  verifiedAt?: string | Date | null;
-};
+export type OpportunityApiItem =
+  inferRouterOutputs<AppRouter>["opportunities"]["list"]["items"][number];
 
 export function formatOpportunityDate(
   value: string | Date | null | undefined,
@@ -118,11 +92,4 @@ export function toOpening(item: OpportunityApiItem): Opening {
     minAge: item.minAge,
     maxAge: item.maxAge,
   };
-}
-
-export function isSavedOpportunity(
-  saved: Array<{ opportunityId: string }> | undefined,
-  id: string
-) {
-  return Boolean(saved?.some(item => item.opportunityId === id));
 }
