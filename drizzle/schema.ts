@@ -199,7 +199,7 @@ export const studentProfiles = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => authUsers.id, { onDelete: "cascade" }),
-    ageBand: varchar("age_band", { length: 16 }),
+    ageBand: varchar("age_band", { length: 32 }),
     district: varchar("district", { length: 64 }),
     travelDistancePreference: varchar("travel_distance_preference", {
       length: 32,
