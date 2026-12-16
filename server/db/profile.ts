@@ -40,32 +40,23 @@ export async function upsertProfile(
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
 
-  const existing = await getProfileByUserId(userId);
-
-  if (existing) {
-    const [updated] = await db
-      .update(profiles)
-      .set({
-        ...(data.displayName !== undefined
-          ? { displayName: data.displayName }
-          : {}),
-        ...(data.timezone !== undefined ? { timezone: data.timezone } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(profiles.userId, userId))
-      .returning();
-    return updated;
-  }
-
-  const [created] = await db
+  const [saved] = await db
     .insert(profiles)
     .values({
       userId,
       displayName: data.displayName ?? null,
       timezone: data.timezone ?? "Europe/London",
     })
+    .onConflictDoUpdate({
+      target: profiles.userId,
+      set: {
+        displayName: data.displayName,
+        timezone: data.timezone,
+        updatedAt: new Date(),
+      },
+    })
     .returning();
-  return created;
+  return saved;
 }
 
 /**
@@ -105,42 +96,7 @@ export async function upsertStudentProfile(
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
 
-  const existing = await getStudentProfileByUserId(userId);
-
-  if (existing) {
-    const [updated] = await db
-      .update(studentProfiles)
-      .set({
-        ...(data.ageBand !== undefined ? { ageBand: data.ageBand } : {}),
-        ...(data.district !== undefined ? { district: data.district } : {}),
-        ...(data.educationLevel !== undefined
-          ? { educationLevel: data.educationLevel }
-          : {}),
-        ...(data.interests !== undefined ? { interests: data.interests } : {}),
-        ...(
-          data.routesOfInterest !== undefined
-            ? { routesOfInterest: data.routesOfInterest }
-            : {}
-        ),
-        ...(data.goals !== undefined ? { goals: data.goals } : {}),
-        ...(
-          data.accessibilityNeeds !== undefined
-            ? { accessibilityNeeds: data.accessibilityNeeds }
-            : {}
-        ),
-        ...(
-          data.onboardingCompleted !== undefined
-            ? { onboardingCompleted: data.onboardingCompleted }
-            : {}
-        ),
-        updatedAt: new Date(),
-      })
-      .where(eq(studentProfiles.userId, userId))
-      .returning();
-    return updated;
-  }
-
-  const [created] = await db
+  const [saved] = await db
     .insert(studentProfiles)
     .values({
       userId,
@@ -153,8 +109,22 @@ export async function upsertStudentProfile(
       accessibilityNeeds: data.accessibilityNeeds ?? null,
       onboardingCompleted: data.onboardingCompleted ?? false,
     })
+    .onConflictDoUpdate({
+      target: studentProfiles.userId,
+      set: {
+        ageBand: data.ageBand,
+        district: data.district,
+        educationLevel: data.educationLevel,
+        interests: data.interests,
+        routesOfInterest: data.routesOfInterest,
+        goals: data.goals,
+        accessibilityNeeds: data.accessibilityNeeds,
+        onboardingCompleted: data.onboardingCompleted,
+        updatedAt: new Date(),
+      },
+    })
     .returning();
-  return created;
+  return saved;
 }
 
 /**

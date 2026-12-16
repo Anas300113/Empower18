@@ -11,10 +11,8 @@ import {
 } from "@shared/opportunity-search";
 import { EmptyState } from "@/pages/workspace/components/controls";
 import {
-  type OpportunityApiItem,
   formatOpportunityDate,
   toOpening,
-  isSavedOpportunity,
 } from "@/pages/workspace/opportunity";
 
 export default function PathwaysScreen({
@@ -74,10 +72,12 @@ export default function PathwaysScreen({
   const query = trpc.opportunities.list.useQuery(
     {
       search: searchState.search,
-      route: (searchState.route || undefined) as never,
+      route: filters.data?.routes.find(value => value === searchState.route),
       category: searchState.category,
-      type: (searchState.type || undefined) as never,
-      district: (searchState.district || undefined) as never,
+      type: filters.data?.types.find(value => value === searchState.type),
+      district: filters.data?.districts.find(
+        value => value === searchState.district
+      ),
       area: searchState.area,
       page: searchState.page,
       pageSize: OPPORTUNITY_PAGE_SIZE,
@@ -97,17 +97,19 @@ export default function PathwaysScreen({
     onSuccess: () => utils.opportunities.savedList.invalidate(),
     onError: error => toast.error(error.message),
   });
+  const savedIds = useMemo(
+    () => new Set(saved.data?.map(row => row.opportunityId)),
+    [saved.data]
+  );
   const toggleSave = (id: string) => {
     if (!user) {
       toast.error("Sign in to save opportunities.");
       return;
     }
-    const current = isSavedOpportunity(saved.data, id);
+    const current = savedIds.has(id);
     (current ? unsave : save).mutate({ opportunityId: id });
   };
-  const list = (query.data?.items || []).map(item =>
-    toOpening(item as OpportunityApiItem)
-  );
+  const list = (query.data?.items || []).map(item => toOpening(item));
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / OPPORTUNITY_PAGE_SIZE));
 
@@ -318,18 +320,14 @@ export default function PathwaysScreen({
               </button>
               <span className="status-tag">{item.closing}</span>
               <button
-                className={`save-button ${isSavedOpportunity(saved.data, item.id) ? "saved" : ""}`}
-                aria-label={`${isSavedOpportunity(saved.data, item.id) ? "Remove" : "Save"} ${item.title}`}
-                aria-pressed={isSavedOpportunity(saved.data, item.id)}
+                className={`save-button ${savedIds.has(item.id) ? "saved" : ""}`}
+                aria-label={`${savedIds.has(item.id) ? "Remove" : "Save"} ${item.title}`}
+                aria-pressed={savedIds.has(item.id)}
                 onClick={() => toggleSave(item.id)}
               >
                 <Bookmark
                   size={18}
-                  fill={
-                    isSavedOpportunity(saved.data, item.id)
-                      ? "currentColor"
-                      : "none"
-                  }
+                  fill={savedIds.has(item.id) ? "currentColor" : "none"}
                 />
               </button>
             </li>

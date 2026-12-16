@@ -11,10 +11,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { applyOpportunityMetadata } from "@/lib/routeMetadata";
-import type { JobPostingCandidate } from "@shared/seo";
 import { Button } from "@/pages/workspace/components/controls";
 import {
-  type OpportunityApiItem,
   formatOpportunityDate,
   toOpening,
 } from "@/pages/workspace/opportunity";
@@ -40,11 +38,7 @@ export default function OpeningDetail({
     { enabled: Boolean(id) }
   );
   useEffect(() => {
-    applyOpportunityMetadata(
-      id,
-      (query.data as JobPostingCandidate | null | undefined) ?? null,
-      query.isError
-    );
+    applyOpportunityMetadata(id, query.data ?? null, query.isError);
   }, [id, query.data, query.isError]);
   const utils = trpc.useUtils();
   const save = trpc.opportunities.save.useMutation({
@@ -70,7 +64,7 @@ export default function OpeningDetail({
         <p>Checking the published catalogue.</p>
       </div>
     );
-  const raw = query.data as OpportunityApiItem | null | undefined;
+  const raw = query.data;
   if (query.isError)
     return (
       <div className="empty-state">
@@ -226,7 +220,7 @@ export default function OpeningDetail({
               </p>
             )}
             {(related.data || []).map(item => {
-              const relatedOpening = toOpening(item as OpportunityApiItem);
+              const relatedOpening = toOpening(item);
               return (
                 <button
                   key={relatedOpening.id}
