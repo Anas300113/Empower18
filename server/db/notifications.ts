@@ -27,17 +27,23 @@ export async function markNotificationRead(userId: string, id: string) {
 export async function getNotificationPreferences(userId: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const existing = await db
+  const existing = db
     .select()
     .from(notificationPreferences)
     .where(eq(notificationPreferences.userId, userId))
     .limit(1);
-  if (existing[0]) return existing[0];
+  const [preferences] = await existing;
+  if (preferences) return preferences;
   const [created] = await db
     .insert(notificationPreferences)
     .values({ userId })
+    .onConflictDoNothing({ target: notificationPreferences.userId })
     .returning();
-  return created;
+  if (created) return created;
+  // A competing insert committed after our first read.
+  const [concurrent] = await existing;
+  if (!concurrent) throw new Error("Notification preferences unavailable");
+  return concurrent;
 }
 
 export async function updateNotificationPreferences(
