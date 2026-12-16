@@ -129,7 +129,8 @@ export async function updateApplicationStage(
           eq(studentApplications.userId, userId)
         )
       )
-      .limit(1);
+      .limit(1)
+      .for("update");
     if (!before) throw new Error("Application not found");
 
     const now = new Date();

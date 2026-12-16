@@ -12,7 +12,6 @@ import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { applyWorkspaceMetadata } from "@/lib/routeMetadata";
 import { BearMark, Button } from "@/pages/workspace/components/controls";
-import { type OpportunityApiItem } from "@/pages/workspace/opportunity";
 import { readStore } from "@/pages/workspace/storage";
 import { Welcome, SignInMock } from "@/pages/workspace/Landing";
 import {
@@ -157,9 +156,7 @@ function WorkspacePage({
         savedIds={savedIds}
         toggleSave={toggleSave}
         displayName={displayName}
-        opportunities={
-          (opportunities.data?.items || []) as OpportunityApiItem[]
-        }
+        opportunities={opportunities.data?.items || []}
         loading={opportunities.isLoading || catalogue.isLoading}
         failed={opportunities.isError || catalogue.isError}
         hasPreferences={Boolean(opportunities.data?.hasPreferences)}

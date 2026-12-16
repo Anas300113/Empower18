@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { relative } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { disposableUrl } from "../server/_tests/helpers/disposable-url";
 
@@ -49,6 +50,25 @@ run(
 const report = JSON.parse(readFileSync("coverage/verify.json", "utf8"));
 if (!report.numPassedTests || report.numPendingTests || report.numTodoTests) {
   throw new Error("Required test suite was empty or skipped cases");
+}
+const testedFiles = new Set(
+  report.testResults.map((suite: { name: string }) =>
+    relative(process.cwd(), suite.name).replaceAll("\\", "/")
+  )
+);
+for (const file of execFileSync(
+  "git",
+  ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+  { encoding: "utf8" }
+).split("\0")) {
+  if (
+    !/\.(?:test|spec)\.tsx?$/.test(file) &&
+    file !== "server/_tests/rls/rls-tests.ts"
+  )
+    continue;
+  if (/^tests\/(e2e|integration)\/.*\.spec\.ts$/.test(file)) continue;
+  if (!testedFiles.has(file))
+    throw new Error("Missing test result for " + file);
 }
 run("build");
 run("test:e2e");
