@@ -151,8 +151,33 @@ test("onboarding, bookmark, tracker, goals, alerts and account export stay priva
   ).toBeVisible();
   await nav.getByRole("button", { name: "Tracker" }).click();
   const stage = page.getByLabel("Stage for " + title);
-  await stage.selectOption("under_review");
-  await expect(page.getByText("Application stage updated.")).toBeVisible();
+  for (const [value, column] of [
+    ["interested", "Saved"],
+    ["started", "Preparing"],
+    ["submitted", "Applied"],
+    ["interview", "Interview"],
+    ["offer", "Offer"],
+    ["rejected", "Rejected"],
+    ["withdrawn", "Withdrawn"],
+    ["under_review", "Applied"],
+  ]) {
+    if (value !== "interested") {
+      const changed = page.waitForResponse(
+        response =>
+          response.url().includes("applications.updateStage") &&
+          response.request().method() === "POST"
+      );
+      await stage.selectOption(value);
+      expect((await changed).ok()).toBe(true);
+    }
+    const group = page.locator(".tracker-column").filter({
+      has: page.getByRole("heading", { name: column, exact: true }),
+    });
+    await expect(group.getByLabel("Stage for " + title)).toHaveValue(value);
+  }
+  await expect(
+    page.getByText("Application stage updated.").last()
+  ).toBeVisible();
   await page.reload();
   await expect(stage).toHaveValue("under_review");
   await nav.getByRole("button", { name: "Goals" }).click();
@@ -224,4 +249,88 @@ test("shared provider signs out, clears local preferences and protects the admin
   expect(JSON.stringify(data)).not.toContain(users[2].id);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/app$/);
+});
+
+test("admin confirms a reason, suppresses a feed identity, closes a manual listing and can pause separately", async ({
+  page,
+}) => {
+  const manual = randomUUID();
+  const paused = randomUUID();
+  const feed = randomUUID();
+  const rows = [feed, manual, paused];
+  try {
+    for (const id of rows) {
+      await sql`INSERT INTO opportunities(id,title,description,type,status,is_published,source_id,source_record_id,canonical_url,external_application_url,application_deadline_at,verified_at,verified_by,verification_evidence,next_review_at,min_age,max_age,country_code)
+       VALUES (${id},${id},'Admin fixture','internship','published',true,${source},${id === feed ? id : null},${"https://example.test/" + id},'https://example.test/apply',now()+interval '5 days',now(),${users[2].id},'Local test verification evidence',now()+interval '3 days',16,18,'GB')`;
+    }
+    await signIn(page, 2, "/admin");
+    const remove = (id: string) =>
+      page.getByRole("button", {
+        name: "Remove " + id + " from public listing",
+      });
+    let reason = "  ";
+    const confirmations: string[] = [];
+    page.on("dialog", async dialog => {
+      if (dialog.type() === "prompt") {
+        expect(dialog.message()).toContain(
+          "Enter the reason for this takedown/removal (required)"
+        );
+        await dialog.accept(reason);
+      } else {
+        confirmations.push(dialog.message());
+        await dialog.accept();
+      }
+    });
+    await remove(feed).click();
+    expect(confirmations).toEqual([]);
+    reason = "  Retire local fixture  ";
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await page.route(
+      "**/api/trpc/admin.opportunities.suppressForTakedown*",
+      async route => {
+        await hold;
+        await route.continue();
+      }
+    );
+    try {
+      await remove(feed).click();
+      await expect(remove(feed)).toBeDisabled();
+      await expect(remove(feed)).toHaveAttribute("aria-busy", "true");
+      await expect(remove(feed).getByRole("status")).toHaveText("Removing…");
+      expect(confirmations).toHaveLength(1);
+      expect(confirmations[0]).toContain("Reason: " + reason.trim());
+    } finally {
+      release();
+    }
+    await expect(remove(feed)).toHaveCount(0);
+    await remove(manual).click();
+    await expect(remove(manual)).toHaveCount(0);
+    const row = page.locator(".admin-row").filter({ hasText: paused });
+    await row.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(row.getByText("paused", { exact: true })).toHaveText("paused");
+    const results =
+      await sql`SELECT id,status,is_published,takedown_suppressed_at,takedown_suppression_reason FROM opportunities WHERE id IN ${sql(rows)}`;
+    expect(results.find(r => r.id === feed)).toMatchObject({
+      status: "closed",
+      is_published: false,
+      takedown_suppressed_at: expect.any(Date),
+      takedown_suppression_reason: reason.trim(),
+    });
+    expect(results.find(r => r.id === manual)).toMatchObject({
+      status: "closed",
+      is_published: false,
+      takedown_suppressed_at: null,
+    });
+    expect(results.find(r => r.id === paused)).toMatchObject({
+      status: "paused",
+      is_published: false,
+      takedown_suppressed_at: null,
+    });
+  } finally {
+    await sql`DELETE FROM admin_audit_logs WHERE target_id IN ${sql(rows)}`;
+    await sql`DELETE FROM opportunities WHERE id IN ${sql(rows)}`;
+  }
 });
