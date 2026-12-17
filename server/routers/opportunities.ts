@@ -1,3 +1,4 @@
+import { checkGuestSearch } from "../_core/guestSearch";
 import { publicJobPosting } from "@shared/seo";
 import type { Opportunity } from "../../drizzle/schema";
 import { z } from "zod";
@@ -85,7 +86,10 @@ function publicListing(row: Opportunity & {
 
 export const opportunitiesRouter = router({
   summary: publicProcedure.query(() => getPublicCatalogueSummary()),
-  list: publicProcedure.input(listInput.optional()).query(async ({ ctx, input }) => {
+  list: publicProcedure.use(({ ctx, next }) => {
+    checkGuestSearch(ctx);
+    return next();
+  }).input(listInput.optional()).query(async ({ ctx, input }) => {
     const student = ctx.user ? await getStudentProfileByUserId(ctx.user.id) : null;
     const travelPreference =
       student?.travelDistancePreference === "nearby" ||

@@ -34,7 +34,7 @@ export function createRequestRateLimiter({
   }
 
   return {
-    check(key: string): { allowed: boolean; remaining: number } {
+    check(key: string): { allowed: boolean; remaining: number; retryAfter: number } {
       const currentTime = now();
       if (++requestsSinceCleanup >= cleanupEvery) {
         cleanup(currentTime);
@@ -43,11 +43,14 @@ export function createRequestRateLimiter({
       const current = windows.get(key);
       if (!current || currentTime - current.startedAt >= windowMs) {
         windows.set(key, { startedAt: currentTime, count: 1 });
-        return { allowed: true, remaining: Math.max(0, maxRequests - 1) };
+        return { allowed: true, retryAfter: 0, remaining: Math.max(0, maxRequests - 1) };
       }
       current.count += 1;
       return {
         allowed: current.count <= maxRequests,
+        retryAfter: current.count > maxRequests
+          ? Math.ceil((current.startedAt + windowMs - currentTime) / 1000)
+          : 0,
         remaining: Math.max(0, maxRequests - current.count),
       };
     },
@@ -58,5 +61,5 @@ export function createRequestRateLimiter({
 }
 
 export function requestClientKey(req: Pick<Request, "ip" | "socket">): string {
-  return req.ip || req.socket.remoteAddress || "unknown";
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
