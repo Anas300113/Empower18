@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useDeferredValue,
 } from "react";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -61,8 +62,14 @@ function CaseloadScreen() {
 
 function Dashboard({ section }: { section: string }) {
   const [, navigate] = useLocation();
+  const { isAuthenticated } = useAuth();
+  // A rejected private query triggers the global login redirect, even on public screens.
+  const guestBrowsing =
+    !isAuthenticated && ["explore", "guides", "opening"].includes(section);
   const profile = trpc.profile.me.useQuery();
-  const notifications = trpc.notifications.list.useQuery();
+  const notifications = trpc.notifications.list.useQuery(undefined, {
+    enabled: !guestBrowsing,
+  });
   const displayName = profile.data?.profile?.displayName || "";
   return (
     <>
@@ -78,7 +85,7 @@ function Dashboard({ section }: { section: string }) {
           aria-label="Open alerts"
         >
           <Bell size={19} />
-          {Boolean(notifications.data?.some(item => !item.isRead)) && (
+          {!guestBrowsing && notifications.data?.some(item => !item.isRead) && (
             <span className="alert-dot" />
           )}
         </button>
@@ -92,6 +99,7 @@ function Dashboard({ section }: { section: string }) {
       </div>
       <WorkspacePage
         section={section}
+        guestBrowsing={guestBrowsing}
         navigate={navigate}
         displayName={displayName}
       />
@@ -107,10 +115,12 @@ function RouteContent({ children }: { children: ReactNode }) {
 
 function WorkspacePage({
   section,
+  guestBrowsing,
   navigate,
   displayName,
 }: {
   section: string;
+  guestBrowsing: boolean;
   navigate: (path: string) => void;
   displayName: string;
 }) {
@@ -121,7 +131,9 @@ function WorkspacePage({
   const catalogue = trpc.opportunities.summary.useQuery(undefined, {
     enabled: section === "home",
   });
-  const saved = trpc.opportunities.savedList.useQuery();
+  const saved = trpc.opportunities.savedList.useQuery(undefined, {
+    enabled: !guestBrowsing,
+  });
   const tracked = trpc.applications.list.useQuery(undefined, {
     enabled: section === "home",
   });

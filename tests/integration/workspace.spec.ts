@@ -114,6 +114,49 @@ async function download(page: Page) {
   return JSON.parse(content);
 }
 
+test("guests can browse public screens without requesting private data", async ({
+  page,
+}) => {
+  const privateRequests: string[] = [];
+  page.on("request", request => {
+    const route = new URL(request.url()).pathname;
+    if (!route.startsWith("/api/trpc/")) return;
+    for (const procedure of route.slice("/api/trpc/".length).split(",")) {
+      if (
+        [
+          "notifications.list",
+          "opportunities.savedList",
+          "opportunities.isSaved",
+        ].includes(procedure)
+      )
+        privateRequests.push(procedure);
+    }
+  });
+
+  await page.goto("/app/explore");
+  const result = page.locator(".opening-row-title").filter({ hasText: title });
+  await expect(result).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save " + title, exact: true })
+    .click();
+  await expect(page.getByText("Sign in to save opportunities.")).toBeVisible();
+  await result.click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+  const guides = page.waitForResponse(response =>
+    new URL(response.url()).pathname.includes("resources.list")
+  );
+  await page.goto("/app/guides");
+  expect((await guides).ok()).toBe(true);
+  await expect(
+    page.getByRole("heading", { name: "Work experience guides" })
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/guides$/);
+  expect(privateRequests).toEqual([]);
+});
+
 test("onboarding, bookmark, tracker, goals, alerts and account export stay private", async ({
   page,
   browser,
