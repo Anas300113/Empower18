@@ -1,7 +1,7 @@
 import {
   createJobPostingJsonLd,
   escapeJsonLd,
-  type JobPostingCandidate,
+  type publicJobPosting,
   resolvePublicOrigin,
 } from "@shared/seo";
 
@@ -123,7 +123,7 @@ export function applyWorkspaceMetadata(path: string) {
 
 export function applyOpportunityMetadata(
   id: string,
-  item: JobPostingCandidate | null,
+  item: { id: string; title: string; description: string; jobPosting: ReturnType<typeof publicJobPosting> } | null,
   failed = false
 ) {
   if (!item || failed) {
