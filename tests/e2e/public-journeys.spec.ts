@@ -12,6 +12,13 @@ test.describe("public student journeys", () => {
     await expect(
       page.getByRole("button", { name: /browse pathways/i })
     ).toBeVisible();
+    const logo = page.locator('img[src="/empower18-bear-logo.png"]').first();
+    await expect(logo).toBeVisible();
+    await expect
+      .poll(() =>
+        logo.evaluate(image => (image as HTMLImageElement).naturalWidth)
+      )
+      .toBeGreaterThan(0);
     await expect(page.getByText(/sample date · check source/i)).toHaveCount(0);
     await expect(page.locator(".proof-row")).not.toContainText(
       /routes to explore|deadline tracking|for every student/i
@@ -23,6 +30,43 @@ test.describe("public student journeys", () => {
     );
     await page.getByRole("button", { name: /browse pathways/i }).click();
     await expect(page).toHaveURL(/\/app\/explore$/);
+  });
+
+  test("mobile navigation keeps focus and history when a screen loads late", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let release!: () => void;
+    const delay = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await page.route(/\/Goals-[^/]+\.js$/, async route => {
+      await delay;
+      await route.continue();
+    });
+    await page.goto("/app/explore?q=graduate");
+    const tabs = page.getByRole("navigation", { name: "Main tabs" });
+    const goals = tabs.getByRole("button", { name: "Goals" });
+    await expect(page.locator(".search-field input")).toHaveValue("graduate");
+    try {
+      await goals.click();
+      await expect(goals).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("main")).toBeFocused();
+      await tabs.getByRole("button", { name: "Tracker" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Opportunity tracker" })
+      ).toBeVisible();
+    } finally {
+      release();
+    }
+    await page.goBack();
+    await expect(page.getByLabel("Goal title")).toBeVisible();
+    await expect(goals).toHaveAttribute("aria-current", "page");
+    await page.goBack();
+    await expect(page.locator(".search-field input")).toHaveValue("graduate");
+    await expect(page).toHaveURL(/\/app\/explore\?q=graduate$/);
+    await page.goForward();
+    await expect(page.getByLabel("Goal title")).toBeVisible();
   });
 
   test("landing route tiles open Explore with supported filters", async ({
@@ -86,8 +130,8 @@ test.describe("public student journeys", () => {
         const bar = document.querySelector<HTMLElement>(".mobile-tabs");
         if (!bar) return null;
         const barRect = bar.getBoundingClientRect();
-        const gridColumnCount = getComputedStyle(bar).gridTemplateColumns
-          .split(" ")
+        const gridColumnCount = getComputedStyle(bar)
+          .gridTemplateColumns.split(" ")
           .filter(Boolean).length;
         const visible = (element: HTMLElement) => {
           const style = getComputedStyle(element);
@@ -135,7 +179,9 @@ test.describe("public student journeys", () => {
       expect(layout.rects.every(tab => tab.visible)).toBe(true);
       expect(layout.gridColumnCount).toBe(5);
       expect(
-        layout.rects.slice(0, 5).every(tab => Math.abs(tab.top - layout.rects[0].top) < 1)
+        layout.rects
+          .slice(0, 5)
+          .every(tab => Math.abs(tab.top - layout.rects[0].top) < 1)
       ).toBe(true);
       expect(layout.rects[5].top).toBeGreaterThan(layout.rects[0].top);
       expect((layout.rects[5].left + layout.rects[5].right) / 2).toBeCloseTo(
@@ -284,7 +330,7 @@ test.describe("public student journeys", () => {
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
     await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
-    await expect(page.locator('#e18-opportunity-jsonld')).toHaveCount(0);
+    await expect(page.locator("#e18-opportunity-jsonld")).toHaveCount(0);
   });
 
   test("unavailable opportunity details keep their noindex metadata", async ({
@@ -297,7 +343,7 @@ test.describe("public student journeys", () => {
       "noindex,follow"
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
-    await expect(page.locator('#e18-opportunity-jsonld')).toHaveCount(0);
+    await expect(page.locator("#e18-opportunity-jsonld")).toHaveCount(0);
   });
 
   test("robots policy excludes private workspace paths and permits public content", async ({
@@ -311,7 +357,9 @@ test.describe("public student journeys", () => {
     expect(robots).toContain("Allow: /app/opening/");
   });
 
-  test("Explore has no serious or critical axe violations", async ({ page }) => {
+  test("Explore has no serious or critical axe violations", async ({
+    page,
+  }) => {
     await page.goto("/app/explore");
     await injectAxe(page);
     const violations = await getViolations(page);

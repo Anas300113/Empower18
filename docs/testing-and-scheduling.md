@@ -8,7 +8,7 @@ migration steps against its disposable PostgreSQL service.
 
 ```powershell
 docker compose -f docker-compose.test.yml up -d
-$env:TEST_DATABASE_URL = "postgresql://postgres@localhost:5433/postgres"
+$env:TEST_DATABASE_URL = "postgresql://postgres@localhost:5433/empower18_test"
 pnpm test:rls:bootstrap
 $env:MIGRATION_DATABASE_URL = $env:TEST_DATABASE_URL
 pnpm db:migrate

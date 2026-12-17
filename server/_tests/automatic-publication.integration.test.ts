@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  type DisposableDb,
   applyAllMigrations,
   createDisposableDatabase,
 } from "./helpers/db-harness";
@@ -22,39 +23,46 @@ afterEach(() => {
 });
 
 describeWithDatabase("automatic publication ingestion", () => {
+  let disposable: DisposableDb;
+  beforeAll(async () => {
+    disposable = await createDisposableDatabase();
+    await disposable.sql.unsafe(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+          CREATE ROLE anon NOLOGIN;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+          CREATE ROLE authenticated NOLOGIN;
+        END IF;
+      END
+      $$;
+      CREATE SCHEMA IF NOT EXISTS auth;
+      CREATE TABLE IF NOT EXISTS auth.users (
+        id uuid PRIMARY KEY,
+        email text UNIQUE,
+        raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE OR REPLACE FUNCTION auth.uid()
+      RETURNS uuid LANGUAGE sql STABLE AS $$
+        SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid
+      $$;
+    `);
+    await applyAllMigrations(disposable.sql);
+  });
+  afterAll(async () => {
+    await disposable?.drop();
+  });
+
   it("publishes eligible records and keeps unsafe records out of the public catalogue", async () => {
-    const disposable = await createDisposableDatabase();
     const previousDatabaseUrl = process.env.DATABASE_URL;
     process.env.DATABASE_URL = disposable.databaseUrl;
     const sourceId = randomUUID();
     const userId = randomUUID();
 
     try {
-      await disposable.sql.unsafe(`
-        DO $$
-        BEGIN
-          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-            CREATE ROLE anon NOLOGIN;
-          END IF;
-          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-            CREATE ROLE authenticated NOLOGIN;
-          END IF;
-        END
-        $$;
-        CREATE SCHEMA IF NOT EXISTS auth;
-        CREATE TABLE IF NOT EXISTS auth.users (
-          id uuid PRIMARY KEY,
-          email text UNIQUE,
-          raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb,
-          created_at timestamptz NOT NULL DEFAULT now(),
-          updated_at timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE OR REPLACE FUNCTION auth.uid()
-        RETURNS uuid LANGUAGE sql STABLE AS $$
-          SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid
-        $$;
-      `);
-      await applyAllMigrations(disposable.sql);
       await disposable.sql`
         INSERT INTO public.opportunity_sources
           (id, name, type, connector_id, connector_config,
@@ -90,7 +98,7 @@ describeWithDatabase("automatic publication ingestion", () => {
                   countryCode: "GB",
                   minAge: 16,
                   maxAge: 18,
-                  applicationDeadlineAt: "2027-01-05T12:00:00.000Z",
+                  applicationDeadlineAt: new Date(Date.now() + 30 * 86400000).toISOString(),
                   organisationWebsite: "https://www.acme.example",
                 },
               },
@@ -107,7 +115,7 @@ describeWithDatabase("automatic publication ingestion", () => {
                   countryCode: "GB",
                   minAge: 16,
                   maxAge: 18,
-                  applicationDeadlineAt: "2027-01-05T12:00:00.000Z",
+                  applicationDeadlineAt: new Date(Date.now() + 30 * 86400000).toISOString(),
                 },
               },
             ],
@@ -121,7 +129,7 @@ describeWithDatabase("automatic publication ingestion", () => {
         })
       );
 
-      const { getDb, closeDb } = await import("../db");
+      const { getDb } = await import("../db");
       const { opportunitySources, opportunities, savedOpportunities } =
         await import("../../drizzle/schema");
       const { syncOpportunitySource } = await import(
@@ -290,10 +298,10 @@ describeWithDatabase("automatic publication ingestion", () => {
       expect((await getPublicCatalogueSummary()).total).toBe(0);
       const savedListing = await listSavedOpportunities(userId);
       expect(savedListing[0]?.availability).toBe("unavailable");
-      await closeDb();
     } finally {
+      const { closeDb } = await import("../db");
+      await closeDb();
       process.env.DATABASE_URL = previousDatabaseUrl;
-      await disposable.drop();
     }
   });
 });

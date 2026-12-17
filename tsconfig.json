@@ -4,6 +4,9 @@
     "shared/**/*",
     "server/**/*",
     "routes/**/*",
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "*.config.ts",
     "**/*.test.ts"
   ],
   "exclude": ["node_modules", "build", "dist"],

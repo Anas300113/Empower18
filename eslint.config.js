@@ -8,13 +8,14 @@ export default tseslint.config(
     ignores: [
       "dist/**",
       ".output/**",
+      ".vercel/output/**",
       "node_modules/**",
       "coverage/**",
       "client/public/**",
       "client/src/components/ui/**",
-      "client/src/pages/ComponentShowcase.tsx",
       "*.config.js",
-      "server/_scripts/**",
+      "test-results/**",
+      "playwright-report/**",
     ],
   },
   eslint.configs.recommended,
@@ -30,8 +31,32 @@ export default tseslint.config(
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/no-unused-vars": "off",
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
+      "react-hooks/exhaustive-deps": "error",
       "react-refresh/only-export-components": "off",
+    },
+  },
+  {
+    files: [
+      "client/src/pages/Empower18.tsx",
+      "client/src/pages/workspace/**/*.{ts,tsx}",
+      "scripts/{verify,check-architecture}.ts",
+      "client/src/_core/authSessionStore*.ts",
+      "tests/**/*.ts",
+    ],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-unused-vars": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "TSAsExpression[typeAnnotation.type='TSNeverKeyword']",
+          message: "Validate or narrow the value instead of asserting never.",
+        },
+      ],
+      "no-warning-comments": [
+        "error",
+        { terms: ["@ts-ignore", "@ts-nocheck"], location: "anywhere" },
+      ],
     },
   },
   {
@@ -41,5 +66,5 @@ export default tseslint.config(
       "no-unused-vars": "off",
       "no-useless-assignment": "off",
     },
-  },
+  }
 );

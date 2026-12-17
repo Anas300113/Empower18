@@ -1,0 +1,395 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { expect, test, type Page } from "@playwright/test";
+import postgres from "postgres";
+import { disposableUrl } from "../../server/_tests/helpers/disposable-url";
+
+const sql = postgres(disposableUrl(process.env.TEST_DATABASE_URL));
+const source = randomUUID();
+const listing = randomUUID();
+const title = "Local training " + listing.slice(0, 8);
+const users = ["first", "second", "admin"].map(name => ({
+  id: randomUUID(),
+  email: name + "-" + randomUUID() + "@example.test",
+  aud: "authenticated",
+  user_metadata: {},
+  app_metadata: {},
+}));
+const tokens = new Map<string, (typeof users)[number]>();
+
+// Only the hosted identity service is simulated. The built server must still
+// verify the bearer via getUser, resolve roles and execute real database calls.
+const identity = createServer(async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:4174");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    req.headers["access-control-request-headers"] ?? ""
+  );
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Content-Type", "application/json");
+  if (req.method === "OPTIONS") return res.end();
+  if (
+    req.url?.startsWith("/auth/v1/logout") &&
+    tokens.delete(req.headers.authorization ?? "")
+  ) {
+    return res.writeHead(204).end();
+  }
+  if (req.url === "/auth/v1/user") {
+    const user = tokens.get(req.headers.authorization ?? "");
+    if (user) return res.end(JSON.stringify(user));
+  }
+  if (req.url?.startsWith("/auth/v1/token?grant_type=password")) {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { email } = JSON.parse(body);
+    const user = users.find(item => item.email === email);
+    if (user) {
+      const token = randomUUID();
+      tokens.set("Bearer " + token, user);
+      return res.end(
+        JSON.stringify({
+          access_token: token,
+          token_type: "bearer",
+          refresh_token: randomUUID(),
+          expires_in: 3600,
+          user,
+        })
+      );
+    }
+  }
+  res.writeHead(401).end("{}");
+});
+
+test.beforeAll(async () => {
+  identity.listen(4175, "127.0.0.1");
+  await once(identity, "listening");
+  for (const user of users) {
+    await sql`INSERT INTO auth.users (id,email) VALUES (${user.id},${user.email})`;
+  }
+  await sql`INSERT INTO user_roles(user_id,role) VALUES (${users[2].id},'admin')`;
+  await sql`INSERT INTO opportunity_sources(id,name,type,reliability_status,is_active)
+    VALUES (${source},'Local test source','manual','healthy',true)`;
+  await sql`INSERT INTO opportunities
+    (id,title,description,type,status,is_published,source_id,source_record_id,canonical_url,
+    external_application_url,application_deadline_at,verified_at,verified_by,verification_evidence,
+    next_review_at,min_age,max_age,country_code)
+    VALUES (${listing},${title},'Local training description','internship','published',true,
+    ${source},${listing},${"https://example.test/" + listing},'https://example.test/apply',
+    now()+interval '5 days',now(),${users[0].id},'Local test verification evidence',
+    now()+interval '3 days',16,18,'GB')`;
+});
+
+test.afterAll(async () => {
+  identity.close();
+  try {
+    await sql`DELETE FROM student_applications WHERE opportunity_id=${listing}`;
+    await sql`DELETE FROM auth.users WHERE id IN (${users[0].id},${users[1].id},${users[2].id})`;
+    await sql`DELETE FROM opportunities WHERE id=${listing}`;
+    await sql`DELETE FROM opportunity_sources WHERE id=${source}`;
+  } finally {
+    await sql.end();
+  }
+});
+
+async function signIn(page: Page, index: number, destination: string) {
+  await page.goto("/signin?next=" + encodeURIComponent(destination));
+  await page.getByLabel("Email address").fill(users[index].email);
+  await page.getByLabel("Password", { exact: true }).fill(randomUUID());
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(destination + "$"));
+}
+
+async function download(page: Page) {
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download my data" }).click();
+  const file = await event;
+  expect(file.suggestedFilename()).toMatch(
+    /^empower18-account-export-.*\.json$/
+  );
+  const stream = await file.createReadStream();
+  let content = "";
+  stream.setEncoding("utf8");
+  for await (const chunk of stream) content += chunk;
+  return JSON.parse(content);
+}
+
+test("onboarding, bookmark, tracker, goals, alerts and account export stay private", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await signIn(page, 0, "/onboarding");
+  await page.getByLabel(/What should we call you/).fill("Local Student");
+  await expect(page.getByLabel(/Which age group/)).toHaveValue(
+    "Prefer not to say"
+  );
+  const next = page.getByRole("button", { name: "Continue" });
+  await next.click();
+  await page.getByRole("button", { name: "Technology" }).click();
+  await next.click();
+  await page.getByRole("button", { name: /Apprenticeship/ }).click();
+  await next.click();
+  await page.getByRole("button", { name: "See my starting point" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  const nav = page.getByRole("navigation", { name: "Student navigation" });
+  await nav.getByRole("button", { name: "Explore" }).click();
+  await expect(
+    page.locator(".opening-row-title").filter({ hasText: title })
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Save " + title, exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove " + title })
+  ).toBeVisible();
+  await page.locator(".opening-row-title").filter({ hasText: title }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Add to application tracker" })
+    .click();
+  await expect(
+    page.getByText("Added to your private application tracker.")
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "Tracker" }).click();
+  const stage = page.getByLabel("Stage for " + title);
+  for (const [value, column] of [
+    ["interested", "Saved"],
+    ["started", "Preparing"],
+    ["submitted", "Applied"],
+    ["interview", "Interview"],
+    ["offer", "Offer"],
+    ["rejected", "Rejected"],
+    ["withdrawn", "Withdrawn"],
+    ["under_review", "Applied"],
+  ]) {
+    if (value !== "interested") {
+      const changed = page.waitForResponse(
+        response =>
+          response.url().includes("applications.updateStage") &&
+          response.request().method() === "POST"
+      );
+      await stage.selectOption(value);
+      expect((await changed).ok()).toBe(true);
+    }
+    const group = page.locator(".tracker-column").filter({
+      has: page.getByRole("heading", { name: column, exact: true }),
+    });
+    await expect(group.getByLabel("Stage for " + title)).toHaveValue(value);
+  }
+  await expect(
+    page.getByText("Application stage updated.").last()
+  ).toBeVisible();
+  await page.reload();
+  await expect(stage).toHaveValue("under_review");
+  await nav.getByRole("button", { name: "Goals" }).click();
+  await page.getByLabel("Goal title").fill("Practice " + title);
+  await page.getByRole("button", { name: "Save goal", exact: true }).click();
+  await expect(
+    page.getByText("Practice " + title, { exact: true })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open alerts" }).click();
+  await expect(page.getByLabel("Email updates unavailable")).toBeDisabled();
+  await page
+    .getByRole("button", { name: "Open profile", exact: true })
+    .first()
+    .click();
+  await page.getByLabel(/Larger text/).check();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("e18-large-text")))
+    .toBe("true");
+  const data = await download(page);
+  expect(data.profile[0].displayName).toBe("Local Student");
+  expect(data.studentProfile[0].ageBand).toBe("Prefer not to say");
+  expect(data.savedOpportunities[0].opportunityId).toBe(listing);
+  expect(data.applications[0].stage).toBe("under_review");
+  expect(data.pathwayPlans[0].title).toBe("Practice " + title);
+  const other = await browser.newPage({ baseURL });
+  try {
+    await signIn(other, 1, "/app/profile");
+    const second = await download(other);
+    expect(second.applications).toEqual([]);
+    expect(second.pathwayPlans).toEqual([]);
+    expect(second.savedOpportunities).toEqual([]);
+    expect(JSON.stringify(second)).not.toContain(users[0].id);
+  } finally {
+    await other.close();
+  }
+});
+
+test("shared provider signs out, clears local preferences and protects the admin page", async ({
+  page,
+}) => {
+  await signIn(page, 2, "/admin");
+  const button = page.getByRole("button", { name: "Sign out" });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("e18-calm-mode", "true");
+    localStorage.setItem("e18-large-text", "true");
+    localStorage.setItem("unrelated", "keep");
+  });
+  const revoked = page.waitForResponse(
+    response =>
+      response.url().includes("/auth/v1/logout") &&
+      response.request().method() === "POST"
+  );
+  await button.click();
+  expect((await revoked).status()).toBe(204);
+  await expect(page).toHaveURL(/\/signin\?next=%2Fadmin$/);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter(key => key.startsWith("e18-"))
+    )
+  ).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("unrelated"))).toBe(
+    "keep"
+  );
+  // A fresh anonymous load currently uses the default destination after the legacy redirect.
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/signin\?next=%2Fapp$/);
+  await signIn(page, 1, "/app/profile");
+  const data = await download(page);
+  expect(JSON.stringify(data)).not.toContain(users[2].id);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test("admin confirms a reason, suppresses a feed identity, closes a manual listing and can pause separately", async ({
+  page,
+}) => {
+  const manual = randomUUID();
+  const paused = randomUUID();
+  const feed = randomUUID();
+  const rows = [feed, manual, paused];
+  try {
+    for (const id of rows) {
+      await sql`INSERT INTO opportunities(id,title,description,type,status,is_published,source_id,source_record_id,canonical_url,external_application_url,application_deadline_at,verified_at,verified_by,verification_evidence,next_review_at,min_age,max_age,country_code)
+       VALUES (${id},${id},'Admin fixture','internship','published',true,${source},${id === feed ? id : null},${"https://example.test/" + id},'https://example.test/apply',now()+interval '5 days',now(),${users[2].id},'Local test verification evidence',now()+interval '3 days',16,18,'GB')`;
+    }
+    await signIn(page, 2, "/admin");
+    const remove = (id: string) =>
+      page.getByRole("button", {
+        name: "Remove " + id + " from public listing",
+      });
+    let reason = "  ";
+    const confirmations: string[] = [];
+    page.on("dialog", async dialog => {
+      if (dialog.type() === "prompt") {
+        expect(dialog.message()).toContain(
+          "Enter the reason for this takedown/removal (required)"
+        );
+        await dialog.accept(reason);
+      } else {
+        confirmations.push(dialog.message());
+        await dialog.accept();
+      }
+    });
+    await remove(feed).click();
+    expect(confirmations).toEqual([]);
+    reason = "  Retire local fixture  ";
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await page.route(
+      "**/api/trpc/admin.opportunities.suppressForTakedown*",
+      async route => {
+        await hold;
+        await route.continue();
+      }
+    );
+    try {
+      await remove(feed).click();
+      await expect(remove(feed)).toBeDisabled();
+      await expect(remove(feed)).toHaveAttribute("aria-busy", "true");
+      await expect(remove(feed).getByRole("status")).toHaveText("Removing…");
+      expect(confirmations).toHaveLength(1);
+      expect(confirmations[0]).toContain("Reason: " + reason.trim());
+    } finally {
+      release();
+    }
+    await expect(remove(feed)).toHaveCount(0);
+    await remove(manual).click();
+    await expect(remove(manual)).toHaveCount(0);
+    const row = page.locator(".admin-row").filter({ hasText: paused });
+    await row.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(row.getByText("paused", { exact: true })).toHaveText("paused");
+    const results =
+      await sql`SELECT id,status,is_published,takedown_suppressed_at,takedown_suppression_reason FROM opportunities WHERE id IN ${sql(rows)}`;
+    expect(results.find(r => r.id === feed)).toMatchObject({
+      status: "closed",
+      is_published: false,
+      takedown_suppressed_at: expect.any(Date),
+      takedown_suppression_reason: reason.trim(),
+    });
+    expect(results.find(r => r.id === manual)).toMatchObject({
+      status: "closed",
+      is_published: false,
+      takedown_suppressed_at: null,
+    });
+    expect(results.find(r => r.id === paused)).toMatchObject({
+      status: "paused",
+      is_published: false,
+      takedown_suppressed_at: null,
+    });
+  } finally {
+    await sql`DELETE FROM admin_audit_logs WHERE target_id IN ${sql(rows)}`;
+    await sql`DELETE FROM opportunities WHERE id IN ${sql(rows)}`;
+  }
+});
+
+test("Build saves a private CV, Connect stays reachable and alert settings persist", async ({
+  page,
+}) => {
+  await signIn(page, 1, "/app/home");
+  const nav = page.getByRole("navigation", { name: "Student navigation" });
+  await nav.getByRole("button", { name: "Build" }).click();
+  await expect(page).toHaveURL(/\/app\/cv$/);
+  await page.getByRole("button", { name: "Create a CV", exact: true }).click();
+  const name = page.getByPlaceholder("Your name", { exact: true });
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await name.fill("Local CV Student");
+  await expect(page.getByText("Saved just now", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue("Local CV Student");
+  await expect(page.getByLabel("Live CV preview")).toContainText(
+    "Local CV Student"
+  );
+  await nav.getByRole("button", { name: "Connect" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Connect", exact: true })
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open alerts" }).click();
+  const preference = page.getByLabel(
+    "Email me when opportunities go live (delivery disabled)"
+  );
+  await expect(preference).toBeVisible();
+  await expect(preference).not.toBeChecked();
+  await preference.click();
+  await expect(page.getByText("Alert settings saved.")).toBeVisible();
+  await expect(preference).toBeChecked();
+  await page.reload();
+  await expect(preference).toBeChecked();
+  await expect(page.getByLabel("Email updates unavailable")).toBeDisabled();
+  await nav.getByRole("button", { name: "Home" }).click();
+  await expect(page).toHaveURL(/\/app\/home$/);
+  await page
+    .getByRole("button", { name: "Open profile", exact: true })
+    .first()
+    .click();
+  const data = await download(page);
+  expect(data.cvDocuments[0].content.contactDetails.fullName).toBe(
+    "Local CV Student"
+  );
+  expect(data.notificationPreferences[0].opportunityGoLiveOptIn).toBe(true);
+  expect(data.notificationPreferences[0].emailEnabled).toBe(false);
+  await nav.getByRole("button", { name: "Build" }).click();
+  await expect(name).toHaveValue("Local CV Student");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("CV deleted.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Create a CV", exact: true })
+  ).toBeVisible();
+});

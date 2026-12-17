@@ -1,19 +1,8 @@
 import postgres from "postgres";
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { disposableUrl } from "../helpers/disposable-url";
+const databaseUrl = disposableUrl(process.env.TEST_DATABASE_URL);
 const mode = process.argv[2];
-
-if (!databaseUrl) {
-  throw new Error(
-    "TEST_DATABASE_URL must point to a disposable local/CI database; never use production."
-  );
-}
-const databaseHost = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, "");
-if (!["localhost", "127.0.0.1", "::1"].includes(databaseHost)) {
-  throw new Error(
-    "RLS test setup refuses remote databases; use a disposable loopback-only PostgreSQL instance."
-  );
-}
 if (mode !== "bootstrap" && mode !== "grant") {
   throw new Error("Expected mode: bootstrap or grant");
 }
