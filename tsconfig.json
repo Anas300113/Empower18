@@ -6,6 +6,7 @@
     "routes/**/*",
     "tests/**/*.ts",
     "scripts/**/*.ts",
+    "scripts/**/*.tsx",
     "*.config.ts",
     "**/*.test.ts"
   ],

@@ -1,5 +1,7 @@
 # Empower18
 
+[Release guide for PRs 15-21](docs/RELEASE-15-21.md) covers guest access, public routes, database prerequisites and rollback.
+
 [![CI](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml)
 
 Empower18 helps young people aged 16–18 discover opportunities across the UK, compare post-18 routes, prepare applications and take a practical next step. It represents university, apprenticeships, T Levels, further education, vocational routes, direct employment and entrepreneurship without assuming that one route is right for everyone.
@@ -40,9 +42,11 @@ The live catalogue count and hosted database state are environment-dependent. Do
 
 ## Known limits
 
-The app currently sends a client-rendered shell for public pages. Route-specific metadata is set after JavaScript runs, and unknown routes may receive the SPA shell with HTTP 200. Server rendering or static prerendering and true route-level 404 responses are not implemented. Account export exists; account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+The build pre-renders landing, Explore and Guides with route metadata. Live listings and resources load in the browser. Set `VITE_PUBLIC_ORIGIN` to a valid HTTPS origin at build time for canonical links and the sitemap. Express and Nitro return HTTP 404 for unknown paths and unavailable listings. A failed listing lookup returns 503. Full listing content is still client-rendered.
 
 Migration `0030` adds owner-only display preferences. Guests use browser storage. After sign-in, existing account settings win over browser values. The app clears the two browser keys after confirming persistence. Account exports include `displayPreferences`.
+
+Account export exists. Account deletion is [design only](docs/ACCOUNT-DELETION-DESIGN.md). Calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
 
 The package manifest declares MIT, but the repository has no `LICENSE` file. The repository owner must confirm licensing intent before a legal license file or alternative package setting is chosen. Branch protection, required checks, production monitoring and hosting settings are external account configuration and have not been changed or verified by this repository work.
 

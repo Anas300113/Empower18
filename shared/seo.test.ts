@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createJobPostingJsonLd,
+  publicJobPosting,
   createPublicSitemap,
   escapeJsonLd,
   resolvePublicOrigin,
@@ -46,11 +47,26 @@ describe("public SEO safeguards", () => {
     const xml = createPublicSitemap("https://jobs.example");
     expect(xml).toContain("https://jobs.example/");
     expect(xml).toContain("https://jobs.example/app/explore");
+    expect(xml).toContain("https://jobs.example/app/guides");
     expect(xml).not.toContain("/app/tracker");
     expect(xml).not.toContain("/app/opening/");
     expect(() => createPublicSitemap("http://localhost:3000")).toThrow(
       "A valid HTTPS public origin is required"
     );
+  });
+
+  it("preserves job metadata without sending private review fields to the browser", () => {
+    const publicItem = { id: currentJob.id, jobPosting: publicJobPosting(currentJob, now) };
+    expect(publicItem.jobPosting).not.toBeNull();
+    expect(Object.keys(publicItem.jobPosting!).sort()).toEqual([
+      "@context", "@type", "datePosted", "description", "directApply",
+      "employmentType", "hiringOrganization", "jobLocation", "title", "validThrough",
+    ]);
+    const origin = "https://jobs.example";
+    expect(createJobPostingJsonLd(publicItem, origin, now)).toEqual(
+      createJobPostingJsonLd(currentJob, origin, now)
+    );
+    expect(createJobPostingJsonLd(publicItem, undefined, now)).toBeNull();
   });
 
   it("emits JobPosting only for a current, fully verified employment listing", () => {

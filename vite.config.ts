@@ -4,7 +4,10 @@ import react from "@vitejs/plugin-react";
 import fs from "node:fs";
 import path from "node:path";
 import { nitro } from "nitro/vite";
-import { defineConfig, type Plugin, type ViteDevServer } from "vite";
+import { createServer, defineConfig, type Plugin, type ViteDevServer } from "vite";
+import { resolvePublicOrigin } from "./shared/seo";
+import { publicPages } from "./shared/pages";
+import { stagePublicAssets } from "./scripts/generate-public-seo-assets";
 import { publicPlatformScript } from "./server/_core/publicConfig";
 
 // =============================================================================
@@ -173,20 +176,58 @@ function vitePluginPublicPlatformConfig(): Plugin {
   };
 }
 
-const spaFallbackRoute = {
-  src: "^/(?!api(?:/|$)|assets(?:/|$)|_vercel(?:/|$)|__manus__(?:/|$)|.*\\.[^/]+$).*$",
-  check: true,
-  dest: "/index.html",
-} as const;
+const pages: Record<string, string> = {};
+const publicPagesPlugin: Plugin = {
+  name: "empower18-public-pages",
+  apply: "build",
+  enforce: "post",
+  writeBundle(options, bundle) {
+    // Nitro records sizes and ETags as soon as the client build finishes.
+    if (options.dir && bundle["index.html"]) stagePublicAssets(options.dir);
+  },
+  async generateBundle(_, bundle) {
+    const template = bundle["index.html"];
+    if (!template || template.type !== "asset") return;
+    const renderer = await createServer({
+      configFile: false,
+      envFile: false,
+      server: { middlewareMode: true, hmr: false, watch: null },
+      optimizeDeps: { noDiscovery: true },
+      resolve: { alias: { "@": path.resolve(PROJECT_ROOT, "client/src"), "@shared": path.resolve(PROJECT_ROOT, "shared") } },
+      esbuild: { jsx: "automatic" },
+      define: {
+        "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("http://127.0.0.1"),
+        "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify("offline-render"),
+      },
+    });
+    try {
+      const { renderPages } = await renderer.ssrLoadModule("/scripts/render-public-pages.tsx");
+      Object.assign(pages, await renderPages(String(template.source), resolvePublicOrigin(process.env.VITE_PUBLIC_ORIGIN)));
+      template.source = pages["index.html"];
+      for (const [fileName, source] of Object.entries(pages)) {
+        if (fileName !== "index.html") this.emitFile({ type: "asset", fileName, source });
+      }
+    } finally {
+      await renderer.close();
+    }
+  },
+};
 
 const plugins = [
   nitro({
     rootDir: PROJECT_ROOT,
     serverDir: "./",
+    virtual: { "virtual:page-html": () => "export default " + JSON.stringify(pages) },
     vercel: {
       config: {
         version: 3,
-        routes: [spaFallbackRoute],
+        routes: Object.entries(publicPages)
+          .filter(([route]) => route !== "/")
+          .map(([route, page]) => ({
+            src: `^${route}/?$`,
+            check: true,
+            dest: `/${page.file}`,
+          })),
       },
     },
   }),
@@ -195,6 +236,7 @@ const plugins = [
   tailwindcss(),
   jsxLocPlugin(),
   vitePluginManusDebugCollector(),
+  publicPagesPlugin,
 ];
 
 export default defineConfig({
@@ -228,7 +270,6 @@ export default defineConfig({
           trpc: ["@trpc/client", "@trpc/react-query"],
           query: ["@tanstack/react-query"],
           ui: ["lucide-react", "sonner", "clsx", "tailwind-merge"],
-          motion: ["framer-motion"],
         },
       },
     },

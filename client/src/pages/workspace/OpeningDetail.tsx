@@ -7,6 +7,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect } from "react";
+import { z } from "zod";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -25,17 +26,15 @@ export default function OpeningDetail({
   navigate: (path: string) => void;
 }) {
   const { user } = useAuth();
-  const query = trpc.opportunities.getById.useQuery(
-    { id },
-    { enabled: Boolean(id) }
-  );
+  const valid = z.string().uuid().safeParse(id).success;
+  const query = trpc.opportunities.getById.useQuery({ id }, { enabled: valid });
   const saved = trpc.opportunities.isSaved.useQuery(
     { opportunityId: id },
-    { enabled: Boolean(user && id) }
+    { enabled: Boolean(user && valid) }
   );
   const related = trpc.opportunities.related.useQuery(
     { id },
-    { enabled: Boolean(id) }
+    { enabled: valid }
   );
   useEffect(() => {
     applyOpportunityMetadata(id, query.data ?? null, query.isError);

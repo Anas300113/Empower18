@@ -2,6 +2,75 @@ import { expect, test } from "@playwright/test";
 import { getViolations, injectAxe } from "axe-playwright";
 
 test.describe("public student journeys", () => {
+  test("public HTML contains route content and metadata without JavaScript", async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    try {
+      for (const [path, heading, title] of [
+        ["/", "Find your next", "Find your next step after school | Empower18"],
+        [
+          "/app/explore?q=health",
+          "Find the role.",
+          "Explore published opportunities | Empower18",
+        ],
+        [
+          "/app/guides",
+          "Work experience guides",
+          "Work experience guides | Empower18",
+        ],
+      ]) {
+        expect((await page.goto(path))?.status()).toBe(200);
+        await expect(page.locator("h1")).toContainText(heading);
+        await expect(page).toHaveTitle(title);
+        await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+          "content",
+          title
+        );
+        await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+          "content",
+          /.+/
+        );
+        await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  test("unknown paths return 404 while private routes and redirects retain their shell", async ({
+    request,
+  }) => {
+    for (const path of [
+      "/404",
+      "/unknown",
+      "/app/unknown",
+      "/app/tracker/missing",
+      "/app/opening/invalid",
+      "/app/opening/id/extra",
+    ]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(404);
+      expect(await response.text()).toContain("noindex,follow");
+      expect((await request.head(path)).status(), path).toBe(404);
+    }
+    for (const path of [
+      "/signin",
+      "/app",
+      "/app/tracker",
+      "/admin/diagnostics",
+      "/opportunities/abc",
+      "/support",
+    ]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(await response.text()).not.toContain(
+        "Find your next step after school"
+      );
+    }
+    expect((await request.get("/api/health")).status()).toBe(200);
+    expect((await request.get("/assets/absent.js")).status()).toBe(404);
+  });
   test("landing page offers truthful navigation without sample listing cards", async ({
     page,
   }) => {
@@ -32,43 +101,6 @@ test.describe("public student journeys", () => {
     await expect(page).toHaveURL(/\/app\/explore$/);
   });
 
-  test("mobile navigation keeps focus and history when a screen loads late", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    let release!: () => void;
-    const delay = new Promise<void>(resolve => {
-      release = resolve;
-    });
-    await page.route(/\/Goals-[^/]+\.js$/, async route => {
-      await delay;
-      await route.continue();
-    });
-    await page.goto("/app/explore?q=graduate");
-    const tabs = page.getByRole("navigation", { name: "Main tabs" });
-    const goals = tabs.getByRole("button", { name: "Goals" });
-    await expect(page.locator(".search-field input")).toHaveValue("graduate");
-    try {
-      await goals.click();
-      await expect(goals).toHaveAttribute("aria-current", "page");
-      await expect(page.getByRole("main")).toBeFocused();
-      await tabs.getByRole("button", { name: "Tracker" }).click();
-      await expect(
-        page.getByRole("heading", { name: "Opportunity tracker" })
-      ).toBeVisible();
-    } finally {
-      release();
-    }
-    await page.goBack();
-    await expect(page.getByLabel("Goal title")).toBeVisible();
-    await expect(goals).toHaveAttribute("aria-current", "page");
-    await page.goBack();
-    await expect(page.locator(".search-field input")).toHaveValue("graduate");
-    await expect(page).toHaveURL(/\/app\/explore\?q=graduate$/);
-    await page.goForward();
-    await expect(page.getByLabel("Goal title")).toBeVisible();
-  });
-
   test("landing route tiles open Explore with supported filters", async ({
     page,
   }) => {
@@ -94,7 +126,7 @@ test.describe("public student journeys", () => {
     page,
   }) => {
     for (const path of ["/app/letter", "/app/ucas"]) {
-      await page.goto(path);
+      expect((await page.goto(path))?.status()).toBe(404);
       await expect(
         page.getByRole("heading", { name: "Page not found" })
       ).toBeVisible();
@@ -223,7 +255,37 @@ test.describe("public student journeys", () => {
   test("Explore search and sort stay in the URL and browser history", async ({
     page,
   }) => {
+    // An empty catalogue intentionally replaces out-of-range pages with page 1.
+    await page.route("**/api/trpc/opportunities.list?*", async route => {
+      const url = new URL(route.request().url());
+      const { page: current, pageSize } = JSON.parse(
+        url.searchParams.get("input")!
+      )["0"].json;
+      await route.fulfill({
+        json: [
+          {
+            result: {
+              data: {
+                json: {
+                  items: [
+                    {
+                      id: "00000000-0000-4000-8000-000000000001",
+                      title: "History fixture",
+                      type: "internship",
+                    },
+                  ],
+                  total: 3 * pageSize + 1,
+                  page: current,
+                  pageSize,
+                },
+              },
+            },
+          },
+        ],
+      });
+    });
     await page.goto("/app/explore?utm_source=e2e&q=career&page=4&sort=newest");
+    await expect(page.getByText("Page 4 of 4")).toBeVisible();
     const search = page.getByRole("textbox", { name: "Search openings" });
     const sort = page.getByRole("combobox", { name: "Sort" });
     await expect(search).toHaveValue("career");

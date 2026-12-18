@@ -1,0 +1,61 @@
+# Student account deletion — proposed design
+
+**Awaiting approval.** This document proposes immediate, irreversible deletion for student-only accounts. No recovery period, scheduled grace window or soft-delete option. Nothing here authorises implementation, hosted changes or a live trial.
+
+Baseline [9c23b9e](https://github.com/Anas300113/Empower18/commit/9c23b9e39ef9eebcb79a6e7133b47dc726be808c). [PR #20](https://github.com/Anas300113/Empower18/pull/20) adds display preferences separately. Check the deployed migration inventory before any rollout.
+
+## Student journey
+
+1. Place **Delete my account** beside the existing download in Profile. Offer the download first, without requiring it. Explain its [scope](../server/db/account.ts#L102), including the exclusion of binary files. Offer an accessible support route for people who cannot sign in or need help. Staff must recognise requests made outside the app too.
+2. Show a short, keyboard-accessible confirmation with focus initially on **Cancel**. No preselected consent, required reason, additional identity fields or marketing. Suggested copy follows.
+
+   > You’ll lose your saved opportunities, application tracker, CVs and settings. You won’t be able to undo this. Files you downloaded and applications you sent to employers stay with you or the employer. Some records may have to be kept for safety or legal reasons.
+
+3. Require a fresh provider sign-in for the same account. Propose a five-minute, single-use confirmation bound to the verified user, session and deletion purpose. A refreshed access token or recent page visit alone is insufficient. Expired or mismatched proof returns to confirmation without deleting anything. Cancel discards the proof. Never log a password or proof.
+4. Show **Delete permanently** as the final action. An accepted request starts immediately. Show **Deletion in progress** until verified, then **Account deleted**. If interrupted, offer a private support reference with no embedded identity. A failed sign-out, timeout or accepted request is insufficient evidence of completion.
+
+Review the wording and support path against the [Children’s Code](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/code-standards/) and the [safeguarding workstream](SAFEGUARDING-AND-PRIVACY.md#L44). The organisation must approve contact details, identity checks and the procedure for representatives and contested requests.
+
+## What must be accounted for
+
+| Evidence | Disposition |
+|---|---|
+| [Core foreign keys](../drizzle/migrations/0000_petite_luckman.sql#L243) | Auth deletion cascades through profiles, student profiles, own roles, saves, applications, application tasks and events, notification preferences, notifications, outbox and résumé metadata. Stop delivery and check in-flight work first. Include roles and outbox even though the [export deliberately omits them](../server/_tests/rls/account-export.test.ts#L38). |
+| [CV documents](../drizzle/migrations/0016_cv_documents.sql#L20), [pathway plans and mentoring](../drizzle/migrations/0017_content_pathways_mentoring.sql#L34) | Remove owned rows by cascade. Review any safeguarding hold before destructive work. Include the owner-only display settings cascade when migration 0030 is present. |
+| [Application actors](../drizzle/migrations/0000_petite_luckman.sql#L245) and [role grants](../drizzle/migrations/0000_petite_luckman.sql#L262) | References from surviving rows in `application_events.changed_by` or `user_roles.granted_by` can block Auth deletion. Resolve under staff review before removing files. Never delete another person's record to force a cascade. |
+| [Résumé paths](../drizzle/migrations/0000_petite_luckman.sql#L177) | Inventory actual storage objects and versions, including orphaned objects. Verify bucket and ownership independently of stored paths. Remove only confirmed personal files through the storage API. Shared or ambiguous assets require review. |
+| [Audit data](../drizzle/migrations/0000_petite_luckman.sql#L10), [nullable actor](../drizzle/migrations/0004_allow_audit_actor_removal.sql#L4), [audit writer](../server/db/opportunities.ts#L624) | Find references by actor, target, owned child IDs and embedded details before losing those mappings. Retain only approved non-identifying action categories. Remove subject identifiers, identifying targets, IP, user agent, free text and linkable timestamps. Aggregate or suppress rare events if they still identify someone. A stable UUID hash remains linkable. Preserve unrelated accountability records. |
+| [Legacy public users](../drizzle/migrations/0000_petite_luckman.sql#L230) and [verification history](../drizzle/migrations/0012_p0_opportunity_safety.sql#L54) | Check legacy identity linkage independently. Never match by email alone. Route privileged, mixed-role or ambiguous accounts to human review. Preserve shared listings, sources, other students’ records and institutional review history. Inspect residual reviewer content separately. |
+| [Local session cleanup](../client/src/_core/hooks/useAuth.ts#L55), logs and providers | Clear the subject's cached queries, session and app-specific browser keys. Leave unrelated browser keys intact. Remote devices may retain offline copies until reconnect. Inventory logs, support records, processors and previous exports separately. Do not promise removal of copies outside the service's control. |
+
+## Execution and failure recovery
+
+Use one durable server-side job per immutable Auth ID, independent of the cascade. A browser-only sequence could lose its place after sign-out. Avoid a second permanent identity store. Proposed temporary state consists of the subject ID, opaque request ID, stage, retry count and next retry time. Any additional operational records, storage or retention need explicit approval before implementation.
+
+1. **Authorise and inspect.** Use a new authenticated mutation alongside [account export](../server/routers/account.ts#L5). Derive the subject only from the verified session. Require student-only status, trusted origin, the single-use confirmation and bounded per-account and per-IP attempts. Never accept a target account or object path from the client. Before irreversible work check holds, shared references, storage permissions and all deletion dependencies. If blocked, refer privately to the responsible owner. No silent refusal or partial purge.
+2. **Accept once and block access.** Atomically consume proof, lock the subject and record the job. Duplicate confirmations must converge on the same outcome without starting new work. Only one worker may hold the job lease. Block the subject before [role provisioning](../server/_core/context.ts#L62), application reads and writes, uploads, notification delivery and background processing. Enforce the restriction on direct database and storage paths as well as the API. Cancel pending client work, revoke refresh sessions globally and clear local state. Drain in-flight writes and recheck blockers under the fence. An issued [Supabase access token can survive deletion](https://supabase.com/docs/guides/auth/managing-user-data). Retain the access restriction until outstanding tokens expire or are demonstrably unusable.
+3. **Prepare and remove.** Capture the minimum ID mappings needed for redaction, resolve audit references in a transaction and confirm the result. Delete verified owned objects before Auth deletion because [Storage ownership can block it](https://supabase.com/docs/guides/auth/managing-user-data). Re-list and verify. A partial failure leaves the account fenced. Resume from the last verified step, without restoring files or reopening access.
+4. **Delete the identity.** Only the isolated worker may call [Supabase Admin deleteUser](https://supabase.com/docs/reference/javascript/auth-admin-deleteuser) with hard deletion. Keep privileged credentials out of the browser and request logs. [Service roles bypass RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), so verify the job subject independently at every privileged boundary. On a timeout, reconcile by the original UUID before retrying. A newly registered account using the same email is a different subject.
+5. **Verify and close.** Check Auth absence, zero remaining owned rows and files, no deliverable messages, completed audit handling and access denial with the former session. Check processor actions and document exceptions. An already absent identity still requires residual checks. Purge temporary mappings once no longer needed. Any pending privacy or safeguarding case stays separately restricted until its owner signs off.
+
+Retry transient failures with bounded backoff. Escalate persistent failures, policy conflicts and uncertain ownership to a named operator. Log only stage, failure category and a short-lived opaque reference. After destructive work starts, recovery means finishing the erasure. Before release, a kill switch must stop new requests while allowing accepted jobs to finish safely.
+
+## Retention and release decisions
+
+- **Privacy owner** — approve the handling of legal holds, identity evidence, response deadlines, recipients, processor notifications and appeal or complaint routes. For a valid exception, isolate only the necessary records, set a review date, explain the outcome safely and erase everything else that can be erased. The [privacy notice](PRIVACY-NOTICE-DRAFT.md#L33) still lacks approved retention periods.
+- **Safeguarding lead** — decide who may review active mentoring or safety cases, how to prevent inappropriate disclosure and when restrictions expire. No blanket retention of student accounts.
+- **Deployment owner** — confirm the longest backup lifetime, token lifetime, worker ownership and failure alerts. Keep backup copies beyond ordinary use until expiry. Maintain separately protected, minimal erasure reconciliation data for the approved restore window. Before reopening a restore, replay erasures in isolation and verify that deleted identities, files and messages cannot reappear. Purge reconciliation records when the last affected backup expires. See [ICO guidance on erasure and backups](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-erasure/).
+- **Product owner** — approve the wording, confirmation method, new API and temporary job data. Update the DPIA and approved notice before release. No automatic external email, additional tracking or new provider is proposed.
+
+## Acceptance evidence required before release
+
+| Disposable or isolated test | Required outcome |
+|---|---|
+| Guest, forged subject, stale proof, replay, wrong account, mixed role and cancellation | No unauthorised job or destructive action. Simultaneous valid attempts create one job. |
+| Two students with complete fixtures, shared records, nested audit details and a cross-account grant | Detect blockers before deleting files. After resolution only the requested student's data disappears. The other student's data and permissions remain unchanged. |
+| Existing access token, direct RLS and storage calls, upload and notification races | All access paths stay blocked after acceptance. No role recreation, new writes or delivery. |
+| Inject failure at each external boundary, including worker restart after Auth deletion | Resume safely, detect residual files and never report premature success. Re-registering the email cannot redirect the job. |
+| Offline session, mobile, keyboard, screen reader, retry and assisted request | Accessible cancellation and clear status. Reconnecting clients clear private state. |
+| Backup restoration and retention expiry | No resurrected identity, content or queued communication. Verify expiry of temporary records and document any restricted exceptions. |
+
+Use disposable PostgreSQL for database behaviour and an isolated non-production Auth and Storage project for provider behaviour. The existing export and RLS tests alone cannot establish end-to-end deletion. No deletion tests or live operations were performed for this proposal.

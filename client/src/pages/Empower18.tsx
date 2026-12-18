@@ -11,6 +11,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+import { isKnownPage } from "@shared/pages";
 import { applyWorkspaceMetadata } from "@/lib/routeMetadata";
 import { BearMark, Button } from "@/pages/workspace/components/controls";
 import { Welcome, SignInMock } from "@/pages/workspace/Landing";
@@ -64,7 +65,8 @@ function Dashboard({ section }: { section: string }) {
   const { isAuthenticated } = useAuth();
   // A rejected private query triggers the global login redirect, even on public screens.
   const guestBrowsing =
-    !isAuthenticated && ["explore", "guides", "opening"].includes(section);
+    !isAuthenticated &&
+    ["explore", "guides", "opening", "not-found"].includes(section);
   const profile = trpc.profile.me.useQuery();
   const notifications = trpc.notifications.list.useQuery(undefined, {
     enabled: !guestBrowsing,
@@ -109,7 +111,7 @@ function Dashboard({ section }: { section: string }) {
 function RouteContent({ children }: { children: ReactNode }) {
   // Begin a new screen in the background so a fast import avoids the minimum Suspense fallback delay.
   const ready = useDeferredValue(true, false);
-  return ready ? children : null;
+  return import.meta.env.SSR || ready ? children : null;
 }
 
 function WorkspacePage({
@@ -193,14 +195,9 @@ function WorkspacePage({
   else if (section === "profile") content = <ProfileScreen />;
   else if (section === "caseload") content = <CaseloadScreen />;
   else content = <NotFoundWorkspace navigate={navigate} />;
-  const detailMatch = path.match(/^\/app\/opening\/([^/]+)/);
+  const detailMatch = path.match(/^\/app\/opening\/([^/]+)\/?$/);
   if (detailMatch)
-    content = (
-      <OpeningDetail
-        id={decodeURIComponent(detailMatch[1])}
-        navigate={navigate}
-      />
-    );
+    content = <OpeningDetail id={detailMatch[1]} navigate={navigate} />;
   return (
     <div className={`workspace-grid ${section === "home" ? "home-grid" : ""}`}>
       <main id="main-content" tabIndex={-1} className="main-content">
@@ -288,7 +285,9 @@ export default function Empower18() {
       </div>
     );
   const parts = path.split("/").filter(Boolean);
-  const section = parts[1] || "home";
+  const section = isKnownPage(path.replace(/\/$/, ""))
+    ? parts[1] || "home"
+    : "not-found";
   return (
     <div className="app-shell">
       <Sidebar active={section} navigate={navigate} />
