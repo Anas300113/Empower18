@@ -101,8 +101,10 @@ function useSettings() {
       }
       return { ...(query.data ?? defaults), [key]: value };
     },
-    onSuccess: (saved, { account }) => {
+    onSuccess: async (saved, { account }) => {
       const target = ["displayPreferences", account];
+      // A focus refresh started before or during the save may still be in flight.
+      await cache.cancelQueries({ queryKey: target, exact: true });
       if (cache.getQueryData(target)) cache.setQueryData(target, saved);
     },
     onSettled: (_, __, { account }) => {

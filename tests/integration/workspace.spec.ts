@@ -366,11 +366,33 @@ test("display preferences migrate once and follow the account across devices", a
       )
     )
   ).toEqual([null, null, "kept"]);
-  await page.getByLabel(/Larger text/).check();
-  await expect(page.getByLabel(/Larger text/)).toBeEnabled();
-  await page.goto("/app/guides");
-  await expect(page.locator("html")).toHaveClass(/large-text/);
-  await expect(page.locator("html")).toHaveClass(/calm-mode/);
+  const refresh = "**/api/trpc/*profile.displayPreferences*";
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  let captured!: () => void;
+  const ready = new Promise<void>(resolve => {
+    captured = resolve;
+  });
+  await page.route(refresh, async route => {
+    const response = await route.fetch();
+    captured();
+    await hold;
+    await route.fulfill({ response });
+  });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange"))
+  );
+  await ready;
+  try {
+    await page.getByLabel(/Larger text/).check();
+    await expect(page.getByLabel(/Larger text/)).toBeEnabled();
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(page.getByLabel(/Larger text/)).toBeChecked();
   const other = await browser.newPage({ baseURL });
   try {
     await other.goto("/");
@@ -378,6 +400,10 @@ test("display preferences migrate once and follow the account across devices", a
     await signIn(other, 3, "/app/profile");
     await expect(other.getByLabel(/Calm mode/)).toBeChecked();
     await expect(other.getByLabel(/Larger text/)).toBeChecked();
+    await expect(page.getByLabel(/Larger text/)).toBeChecked();
+    await page.goto("/app/guides");
+    await expect(page.locator("html")).toHaveClass(/large-text/);
+    await expect(page.locator("html")).toHaveClass(/calm-mode/);
     expect(
       await other.evaluate(() => localStorage.getItem("e18-calm-mode"))
     ).toBeNull();
