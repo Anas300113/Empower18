@@ -40,7 +40,9 @@ The live catalogue count and hosted database state are environment-dependent. Do
 
 ## Known limits
 
-The app currently sends a client-rendered shell for public pages. Route-specific metadata is set after JavaScript runs, and unknown routes may receive the SPA shell with HTTP 200. Server rendering or static prerendering and true route-level 404 responses are not implemented. Display preferences remain browser-local. Account export exists; account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+The app currently sends a client-rendered shell for public pages. Route-specific metadata is set after JavaScript runs, and unknown routes may receive the SPA shell with HTTP 200. Server rendering or static prerendering and true route-level 404 responses are not implemented. Account export exists; account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+
+Migration `0030` adds owner-only display preferences. Guests use browser storage. After sign-in, existing account settings win over browser values. The app clears the two browser keys after confirming persistence. Account exports include `displayPreferences`.
 
 The package manifest declares MIT, but the repository has no `LICENSE` file. The repository owner must confirm licensing intent before a legal license file or alternative package setting is chosen. Branch protection, required checks, production monitoring and hosting settings are external account configuration and have not been changed or verified by this repository work.
 

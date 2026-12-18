@@ -13,7 +13,6 @@ import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { applyWorkspaceMetadata } from "@/lib/routeMetadata";
 import { BearMark, Button } from "@/pages/workspace/components/controls";
-import { readStore } from "@/pages/workspace/storage";
 import { Welcome, SignInMock } from "@/pages/workspace/Landing";
 import {
   Sidebar,
@@ -257,12 +256,6 @@ export default function Empower18() {
       });
     }
   }, [path]);
-  useEffect(() => {
-    document.documentElement.classList.toggle(
-      "calm-mode",
-      readStore("e18-calm-mode", false)
-    );
-  }, []);
   if (path === "/")
     return (
       <>
