@@ -9,13 +9,15 @@ const sql = postgres(disposableUrl(process.env.TEST_DATABASE_URL));
 const source = randomUUID();
 const listing = randomUUID();
 const title = "Local training " + listing.slice(0, 8);
-const users = ["first", "second", "admin", "display", "retry"].map(name => ({
-  id: randomUUID(),
-  email: name + "-" + randomUUID() + "@example.test",
-  aud: "authenticated",
-  user_metadata: {},
-  app_metadata: {},
-}));
+const users = ["first", "second", "admin", "display", "retry", "dates"].map(
+  name => ({
+    id: randomUUID(),
+    email: name + "-" + randomUUID() + "@example.test",
+    aud: "authenticated",
+    user_metadata: {},
+    app_metadata: {},
+  })
+);
 const tokens = new Map<string, (typeof users)[number]>();
 
 // Only the hosted identity service is simulated. The built server must still
@@ -341,6 +343,89 @@ test("onboarding, bookmark, tracker, goals, alerts and account export stay priva
   } finally {
     await other.close();
   }
+});
+
+test("private tracker notes, personal dates and calendar export on mobile", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sql`INSERT INTO student_applications (id,user_id,opportunity_id)
+    VALUES (${randomUUID()},${users[5].id},${listing})`;
+  await signIn(page, 5, "/app/tracker");
+  const open = page.getByRole("button", { name: "Notes and dates" });
+  await open.press("Enter");
+  const dialog = page.getByRole("dialog", { name: title });
+  const notes = dialog.getByLabel("Private notes");
+  await notes.fill("Private question for my adviser");
+  await dialog.getByRole("button", { name: "Save note" }).click();
+  await expect(dialog.getByText("Note saved.")).toBeVisible();
+  await dialog.getByLabel("Date type").selectOption("custom");
+  await dialog.getByLabel("Custom label").fill("Open evening");
+  await dialog.getByLabel("Date", { exact: true }).fill("2099-06-15");
+  await dialog.getByRole("button", { name: "Add date" }).click();
+  await expect(dialog.getByText("Open evening", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+
+  async function calendar() {
+    const pending = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Download calendar (.ics)" })
+      .click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe("empower18-tracker.ics");
+    let text = "";
+    const stream = await file.createReadStream();
+    stream.setEncoding("utf8");
+    for await (const chunk of stream) text += chunk;
+    return text;
+  }
+  const first = await calendar();
+  expect(first).toContain("DTSTART;VALUE=DATE:20990615");
+  expect(first).toContain("SUMMARY:Open evening");
+  expect(first).not.toContain("Private question");
+  const uid = first.match(/^UID:.+/m)?.[0];
+  expect(uid).toBeTruthy();
+  await page.reload();
+  await open.click();
+  await expect(notes).toHaveValue("Private question for my adviser");
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+  await dialog.getByLabel("UK time").fill("18:30");
+  await dialog.getByRole("button", { name: "Save date", exact: true }).click();
+  await expect(dialog.getByText(/18:30 UK time/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  const second = await calendar();
+  expect(second).toContain(uid);
+  expect(second).toContain("DTSTART:20990615T173000Z");
+  for (const path of ["/app/home", "/app/alerts"]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("region", { name: "Upcoming personal dates" })
+    ).toContainText("Open evening");
+  }
+  const authorization = "Bearer " + randomUUID();
+  tokens.set(authorization, users[1]);
+  const other = await request.get("/api/calendar.ics", {
+    headers: { authorization },
+  });
+  expect(other.status()).toBe(204);
+  expect(await other.text()).toBe("");
+  tokens.set(authorization, users[2]);
+  expect(
+    (
+      await request.get("/api/calendar.ics", { headers: { authorization } })
+    ).status()
+  ).toBe(403);
+  tokens.delete(authorization);
+  await page.getByRole("button", { name: "Manage dates in Tracker" }).click();
+  await open.click();
+  page.once("dialog", prompt => prompt.accept());
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog.getByText("Date deleted.")).toBeVisible();
+  await expect(dialog.getByText("Open evening", { exact: true })).toHaveCount(
+    0
+  );
 });
 
 test("display preferences migrate once and follow the account across devices", async ({

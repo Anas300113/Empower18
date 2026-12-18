@@ -1,6 +1,7 @@
 import { Bell } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { getUpcomingDeadlines } from "@shared/upcoming-deadlines";
+import { UpcomingDates } from "./components/UpcomingDates";
 import { toast } from "sonner";
 import { EmptyState } from "@/pages/workspace/components/controls";
 import { formatOpportunityDate } from "@/pages/workspace/opportunity";
@@ -36,6 +37,7 @@ export default function AlertsScreen({
         <h1>Alerts</h1>
         <p>Choose how Empower18 keeps you up to date.</p>
       </div>
+      <UpcomingDates navigate={navigate} />
       <div className="alerts-layout">
         <section
           className="alerts-list"

@@ -1,0 +1,117 @@
+.tracker-summary {
+  flex-wrap: wrap;
+}
+.tracker-summary [role="status"]:empty {
+  display: none;
+}
+.tracker-card .tracker-edit {
+  width: 100%;
+  margin-top: 12px;
+  padding: 6px;
+  font-size: 0.875rem;
+}
+.tracker-details {
+  margin: auto 0 auto auto;
+  border: none;
+  border-radius: 24px 0 0 24px;
+  width: min(30rem, 100%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: clamp(16px, 4vw, 32px);
+  color: var(--navy);
+  background: var(--surface);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.tracker-details::backdrop {
+  background: rgb(27 28 49 / 48%);
+}
+.tracker-details header,
+.tracker-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tracker-details header {
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.tracker-details h2 {
+  font-size: 1.4rem;
+}
+.tracker-details h3,
+.tracker-details legend {
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+.tracker-details p {
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin: 8px 0 16px;
+}
+.tracker-details label {
+  display: block;
+  margin-bottom: 14px;
+  font-weight: 500;
+}
+.tracker-details :is(input, select, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 5px 0;
+  padding: 10px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 400;
+  background: white;
+  color: var(--navy);
+  border: 1px solid var(--text-secondary);
+  border-radius: 10px;
+}
+.tracker-details textarea {
+  resize: vertical;
+}
+.tracker-details fieldset {
+  min-width: 0;
+  margin-top: 16px;
+  border: 0;
+  padding: 0;
+}
+.tracker-details legend {
+  margin-bottom: 12px;
+}
+.tracker-actions {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.tracker-details .button {
+  min-height: 44px;
+  padding: 8px 16px;
+}
+.upcoming-dates {
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+.upcoming-dates ol,
+.tracker-details ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+.upcoming-dates li,
+.tracker-details li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.upcoming-dates li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+}
+.upcoming-dates li span {
+  color: var(--text-secondary);
+}
