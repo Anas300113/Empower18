@@ -1,4 +1,5 @@
 import { hasRecognizedUkDistrict } from "./location-eligibility";
+import { publicPages } from "./pages";
 
 export type PublicSeoRoute = {
   title: string;
@@ -62,7 +63,7 @@ export function resolvePublicOrigin(value: string | undefined): string | null {
 export function createPublicSitemap(origin: string): string {
   const publicOrigin = resolvePublicOrigin(origin);
   if (!publicOrigin) throw new Error("A valid HTTPS public origin is required");
-  const urls = ["/", "/app/explore"];
+  const urls = Object.keys(publicPages);
   const entries = urls
     .map(
       path =>
@@ -84,11 +85,18 @@ function secureHttpUrl(value: string | null | undefined): string | null {
 }
 
 export function createJobPostingJsonLd(
-  item: JobPostingCandidate,
+  item: JobPostingCandidate | { id: string; jobPosting: ReturnType<typeof publicJobPosting> },
   publicOrigin: string | undefined,
   now = new Date()
 ): Record<string, unknown> | null {
   const origin = resolvePublicOrigin(publicOrigin);
+  if (!origin) return null;
+  const posting = "jobPosting" in item ? item.jobPosting : publicJobPosting(item, now);
+  return posting ? { ...posting, url: `${origin}/app/opening/${encodeURIComponent(item.id)}` } : null;
+}
+
+// Evaluate private publication evidence before the detail response leaves the server.
+export function publicJobPosting(item: JobPostingCandidate, now = new Date()) {
   const postedAt = parseDate(item.publishedAt);
   const verifiedAt = parseDate(item.verifiedAt);
   const deadline = parseDate(item.applicationDeadlineAt);
@@ -108,7 +116,6 @@ export function createJobPostingJsonLd(
     (hasRecognizedUkDistrict(item.district) ? "GB" : null);
 
   if (
-    !origin ||
     !["full_time", "part_time"].includes(item.type) ||
     item.status !== "published" ||
     !item.isPublished ||
@@ -156,7 +163,6 @@ export function createJobPostingJsonLd(
         ...(countryCode ? { addressCountry: countryCode } : {}),
       },
     },
-    url: `${origin}/app/opening/${encodeURIComponent(item.id)}`,
     directApply: false,
   };
 }

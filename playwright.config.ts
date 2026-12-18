@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { disposableUrl } from "./server/_tests/helpers/disposable-url";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -15,10 +16,12 @@ export default defineConfig({
   webServer: {
     command:
       process.env.E18_VERIFY_BUILD === "1"
-        ? "node scripts/e2e-server.mjs"
-        : "pnpm build:static && node scripts/e2e-server.mjs",
+        ? "node .output/server/index.mjs"
+        : "pnpm build:static && node .output/server/index.mjs",
     env: {
       PORT: "4173",
+      HOST: "127.0.0.1",
+      DATABASE_URL: process.env.TEST_DATABASE_URL ? disposableUrl(process.env.TEST_DATABASE_URL) : "",
       VITE_SUPABASE_URL: "https://example.supabase.co",
       VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e",
     },

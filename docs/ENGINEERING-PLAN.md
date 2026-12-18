@@ -1,18 +1,39 @@
 # Empower18 engineering plan
 
 **Repository:** `Anas300113/Empower18`
-**Planning branch:** historical planning record; delivery is proceeding directly on `main` under the user's explicit instruction
-**Base commit:** `f00ff897c60a44fbce64074c49347dd512e8cc43`
-**Plan date:** 9 December 2026
+**Reviewed baseline** [9c23b9e](https://github.com/Anas300113/Empower18/commit/9c23b9e39ef9eebcb79a6e7133b47dc726be808c) on 17 December 2026
 **Product boundary:** Warwickshire opportunity discovery and post-18 preparation for 16–18 year olds.
 
-## Original planning decision (historical)
+## Current engineering plan
+
+The table records the baseline through #14. See the [release guide](RELEASE-15-21.md) for subsequent work. Use the [backlog](../TODO.md) and [pilot gates](PILOT-READINESS.md) for current decisions.
+
+| Merged work | Evidence on main |
+|---|---|
+| #2 through #6 | UK-wide location support, source onboarding and permission templates, catalogue empty states and protected runtime diagnostics. Source activation still requires permission. |
+| #7 through #10 | Portable verification, public asset checks, workspace cleanup, lazy routes and logout protection. See `scripts/verify.ts`, `client/src/pages/Empower18.tsx` and the single `AuthProvider` in `client/src/main.tsx`. |
+| #11 through #13 | Student write safeguards, architecture checks and migration 0029 for the full onboarding age answer. Migration 0028 covers listing takedown suppression. |
+| #14 | Guest browsing avoids private reads on Explore, Guides and opening details. See `tests/integration/workspace.spec.ts`. |
+
+The four-step onboarding flow replaces the removed seven-step flow. The Workopia snapshot is absent from the current tree. Its history and permission status remain separate issues.
+
+### Release checks
+
+PRs #15-19 cover the backlog, guest API, read-only RLS comparison, dependency cleanup and public HTML. Verify the route matrix on the intended host and record policy differences. PR #21 supplies the [deletion design](ACCOUNT-DELETION-DESIGN.md) for review only.
+
+PR #20 requires migration 0030 before deployment. Confirm the operator has applied it before enabling account settings and the extended export.
+
+## Historical record from 9 December 2026
+
+The original plan at `f00ff89` and subsequent checkpoints below preserve the evidence available at each date. Earlier findings about missing tests, the workspace split and duplicate listeners have been superseded. Historical direct pushes do not set the current review process.
+
+### Original planning decision
 
 The original plan proposed small branches and pull requests. The repository owner later explicitly authorized focused direct commits to `main`, without force-pushes and after integrating remote changes. That instruction supersedes the original workflow proposal. Hosted branch-protection settings remain unverified.
 
 The product will use the `/app/*` experience as its only student-facing application. Existing backend capabilities will be reused where they are real. Where a capability has no governed data source or persistence contract, the UI will show a truthful empty state and a next action rather than sample content. Safeguarding-sensitive features remain disabled until the required organisational approval exists.
 
-## What was read and verified
+## Original research scope
 
 The review covered the repository tree, client routes and pages, shared types, Express/tRPC entry points, all registered routers, database access modules, Drizzle schema and migrations, tests, GitHub Actions workflows, package and environment configuration, deployment files, README and current architecture/audit/safeguarding documents. The repository currently contains 198 tracked or generated files in the application, test, migration and documentation areas when generated build output is included.
 
@@ -20,7 +41,7 @@ The previous remediation is present in `f00ff89`: the main student home reads pr
 
 The following items are verified from source. Production sign-up, sign-in, password reset, Supabase configuration, Vercel routing, production database contents, RLS against a disposable database and live source permissions cannot be verified from this checkout without the relevant external configuration.
 
-## Findings and fix plan
+## Historical findings and proposed fixes
 
 ### P0: security and broken behaviour
 
@@ -86,7 +107,7 @@ The following must not be enabled by code alone: AI-generated feedback, direct m
 
 The age policy is currently represented by the server onboarding validator allowing `16–17`, `18+` and `Prefer not to say`. This policy must be confirmed by the safeguarding lead before pilot operation, and the privacy notice/consent language must be reviewed for teen readability and UK GDPR requirements.
 
-## Phase gates
+## Original phase gates
 
 ### Phase 0: plan approval
 
@@ -118,7 +139,7 @@ Implement deadline notifications, tracker dates/notes/calendar/stats, determinis
 
 Add privacy-scrubbed error monitoring, uptime and zero-catalogue alerts, tested export/deletion, consent-based analytics, branch protection, required checks, preview deploys, teen-readable privacy content and the DPIA checklist. Confirm all external blockers with named owners.
 
-## Definition of done for each implementation PR
+## Original definition of done for each implementation PR
 
 - For this repository, the user has explicitly authorized focused direct commits to `main`; never force-push and integrate remote changes first.
 - A regression test fails on the old behavior and passes on the new behavior, or the PR records why a direct regression test is not technically possible.
@@ -128,7 +149,7 @@ Add privacy-scrubbed error monitoring, uptime and zero-catalogue alerts, tested 
 - Changed screens have desktop and 360px screenshots where visual behavior changed.
 - Docs state what was verified, what depends on external configuration and what remains awaiting approval.
 
-## Current status
+## Historical delivery checkpoints
 
 Phase 0 was approved. Phase 1 was implemented and committed directly to `main` at `3203027` (`feat: stabilize security and browser quality gates`). Phase 2 was implemented directly on `main` and reached its validation checkpoint on 10 December 2026.
 
@@ -194,7 +215,7 @@ The external Supabase, production deployment, database/RLS, source-permission an
 - Local `pnpm check`, `pnpm test` (108 passed, 18 skipped), `pnpm build`, `pnpm lint`, `pnpm check:encoding`, `pnpm test:e2e` (12 passed) and `git diff --check` passed. Locally, database-backed export and RLS tests skip because no disposable test database is configured. CI run [#63](https://github.com/Anas300113/Empower18/actions/runs/48968315509) passed on this commit: the disposable-Postgres suite passed 126 tests with 0 skipped, including both new account-export tests, and all 12 Playwright tests passed. This verifies the export query's A/B fixture coverage and current schema inventory against the CI database, not production data or policies.
 - Remaining Phase 7 work: account deletion with two-user isolation and a documented backup-retention decision; signed-in browser export E2E with dedicated non-production credentials; database readiness/operational alerting; external Vercel/Supabase and production policy checks; and release controls. Monitoring/branch protection and governance sign-offs remain dependent on account/project owners and are not asserted here.
 
-### Current-state reconciliation: 13 December 2026
+### Repository reconciliation: 13 December 2026
 
 - The old Workopia snapshot-writing workflow named in the historical findings was already absent from `.github/workflows` at this review. Current workflows do not write listing snapshots. `data/sources/workopia/listings.json` has now been removed from the current tree because written republication permission is unconfirmed. Public Git history was not rewritten; historical listing content may remain retrievable from earlier commits. Workopia remains disabled pending written permission.
 - The five dated root reports and original `plan.md` are now under `docs/archive/`. Their contents are preserved as dated evidence and are not current operational instructions.
