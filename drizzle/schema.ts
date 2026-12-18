@@ -871,6 +871,14 @@ export const notifications = pgTable(
 export type Notification = typeof notifications.$inferSelect;
 export type InsertNotification = typeof notifications.$inferInsert;
 
+export const displayPreferences = pgTable("display_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => authUsers.id, { onDelete: "cascade" }),
+  calmMode: boolean("calm_mode").notNull().default(false),
+  largeText: boolean("large_text").notNull().default(false),
+}).enableRLS();
+
 export const notificationPreferences = pgTable(
   "notification_preferences",
   {

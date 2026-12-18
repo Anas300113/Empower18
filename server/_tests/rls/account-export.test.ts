@@ -30,6 +30,7 @@ const exportedUserIdTables = [
   "cv_documents",
   "pathway_plans",
   "mentoring_requests",
+  "display_preferences",
   "notification_preferences",
   "notifications",
   "resumes",
@@ -178,6 +179,10 @@ describeWithDatabase("account data export — disposable database", () => {
         (${idsB.mentoring}, ${idsB.user}, 'career', 'B mentoring request')
     `;
     await sql`
+      INSERT INTO public.display_preferences (user_id, calm_mode, large_text)
+      VALUES (${idsA.user}, true, false), (${idsB.user}, false, true)
+    `;
+    await sql`
       INSERT INTO public.notification_preferences (id, user_id)
       VALUES
         (${idsA.preference}, ${idsA.user}),
@@ -233,6 +238,9 @@ describeWithDatabase("account data export — disposable database", () => {
 
     expect(exported.format).toBe("empower18-account-export");
     expect(exported.version).toBe(1);
+    expect(exported.displayPreferences).toEqual([
+      { userId: idsA.user, calmMode: true, largeText: false },
+    ]);
     for (const id of expectedOwnerRecordIds) expect(serialized).toContain(id);
     for (const id of foreignRecordIds) expect(serialized).not.toContain(id);
     expect(serialized).toContain("A CV content");

@@ -133,6 +133,33 @@ async function withAuthenticatedUser(
   }
 }
 
+describeWithDatabase("RLS — display preferences", () => {
+  it("permits the owner to create and update settings", async () => {
+    await withAuthenticatedUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO display_preferences(user_id) VALUES (${ids.studentA})`;
+      await tx`UPDATE display_preferences SET calm_mode = true WHERE user_id = ${ids.studentA}`;
+      const rows = await tx`SELECT calm_mode, large_text FROM display_preferences WHERE user_id = ${ids.studentA}`;
+      expect([...rows]).toEqual([{ calm_mode: true, large_text: false }]);
+    });
+  });
+
+  it("denies cross-account reads, changes and deletions", async () => {
+    await withAuthenticatedUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO display_preferences(user_id) VALUES (${ids.studentA})`;
+      await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({sub: ids.studentB, role:"authenticated"})}, true)`;
+      expect(await tx`SELECT * FROM display_preferences WHERE user_id = ${ids.studentA}`).toHaveLength(0);
+      expect(await tx`UPDATE display_preferences SET large_text = true WHERE user_id = ${ids.studentA} RETURNING user_id`).toHaveLength(0);
+      expect(await tx`DELETE FROM display_preferences WHERE user_id = ${ids.studentA} RETURNING user_id`).toHaveLength(0);
+    });
+  });
+
+  it("rejects inserting another user's settings", async () => {
+    await expect(withAuthenticatedUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO display_preferences(user_id) VALUES (${ids.studentB})`;
+    })).rejects.toMatchObject({ code: "42501" });
+  });
+});
+
 describeWithDatabase("RLS — student profile isolation", () => {
   it("lets a student read their own profile", async () => {
     await withAuthenticatedUser("studentA", async (tx, ids) => {

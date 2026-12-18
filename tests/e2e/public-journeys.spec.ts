@@ -101,6 +101,27 @@ test.describe("public student journeys", () => {
     await expect(page).toHaveURL(/\/app\/explore$/);
   });
 
+  test("guest display settings survive blocked storage writes", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "e18-calm-mode" || key === "e18-large-text")
+          throw new DOMException("Storage full", "QuotaExceededError");
+        save.call(this, key, value);
+      };
+    });
+    await page.goto("/app/profile");
+    for (const label of [/Calm mode/, /Larger text/]) {
+      const toggle = page.getByLabel(label);
+      await toggle.check();
+      await expect(toggle).toBeEnabled();
+      await expect(toggle).toBeChecked();
+    }
+    await expect(page.locator("html.calm-mode.large-text")).toHaveCount(1);
+  });
+
   test("landing route tiles open Explore with supported filters", async ({
     page,
   }) => {

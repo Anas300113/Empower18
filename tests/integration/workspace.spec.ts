@@ -9,7 +9,7 @@ const sql = postgres(disposableUrl(process.env.TEST_DATABASE_URL));
 const source = randomUUID();
 const listing = randomUUID();
 const title = "Local training " + listing.slice(0, 8);
-const users = ["first", "second", "admin"].map(name => ({
+const users = ["first", "second", "admin", "display", "retry"].map(name => ({
   id: randomUUID(),
   email: name + "-" + randomUUID() + "@example.test",
   aud: "authenticated",
@@ -84,7 +84,7 @@ test.afterAll(async () => {
   identity.close();
   try {
     await sql`DELETE FROM student_applications WHERE opportunity_id=${listing}`;
-    await sql`DELETE FROM auth.users WHERE id IN (${users[0].id},${users[1].id},${users[2].id})`;
+    await sql`DELETE FROM auth.users WHERE id IN ${sql(users.map(user => user.id))}`;
     await sql`DELETE FROM opportunities WHERE id=${listing}`;
     await sql`DELETE FROM opportunity_sources WHERE id=${source}`;
   } finally {
@@ -315,10 +315,15 @@ test("onboarding, bookmark, tracker, goals, alerts and account export stay priva
     .first()
     .click();
   await page.getByLabel(/Larger text/).check();
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("e18-large-text")))
-    .toBe("true");
+  await expect(page.getByLabel(/Larger text/)).toBeEnabled();
+  await expect(page.locator("html")).toHaveClass(/large-text/);
+  expect(
+    await page.evaluate(() => localStorage.getItem("e18-large-text"))
+  ).toBeNull();
   const data = await download(page);
+  expect(data.displayPreferences).toEqual([
+    { userId: users[0].id, calmMode: false, largeText: true },
+  ]);
   expect(data.profile[0].displayName).toBe("Local Student");
   expect(data.studentProfile[0].ageBand).toBe("Prefer not to say");
   expect(data.savedOpportunities[0].opportunityId).toBe(listing);
@@ -332,9 +337,113 @@ test("onboarding, bookmark, tracker, goals, alerts and account export stay priva
     expect(second.pathwayPlans).toEqual([]);
     expect(second.savedOpportunities).toEqual([]);
     expect(JSON.stringify(second)).not.toContain(users[0].id);
+    expect(second.displayPreferences).toEqual([]);
   } finally {
     await other.close();
   }
+});
+
+test("display preferences migrate once and follow the account across devices", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("e18-calm-mode", "true");
+    localStorage.setItem("e18-large-text", "false");
+    localStorage.setItem("unrelated", "kept");
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/calm-mode/);
+  await signIn(page, 3, "/app/profile");
+  await expect(page.getByLabel(/Calm mode/)).toBeChecked();
+  await expect(page.getByLabel(/Larger text/)).not.toBeChecked();
+  expect(
+    await page.evaluate(() =>
+      ["e18-calm-mode", "e18-large-text", "unrelated"].map(key =>
+        localStorage.getItem(key)
+      )
+    )
+  ).toEqual([null, null, "kept"]);
+  const refresh = "**/api/trpc/*profile.displayPreferences*";
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  let captured!: () => void;
+  const ready = new Promise<void>(resolve => {
+    captured = resolve;
+  });
+  await page.route(refresh, async route => {
+    const response = await route.fetch();
+    captured();
+    await hold;
+    await route.fulfill({ response });
+  });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange"))
+  );
+  await ready;
+  try {
+    await page.getByLabel(/Larger text/).check();
+    await expect(page.getByLabel(/Larger text/)).toBeEnabled();
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(page.getByLabel(/Larger text/)).toBeChecked();
+  const other = await browser.newPage({ baseURL });
+  try {
+    await other.goto("/");
+    await other.evaluate(() => localStorage.setItem("e18-calm-mode", "false"));
+    await signIn(other, 3, "/app/profile");
+    await expect(other.getByLabel(/Calm mode/)).toBeChecked();
+    await expect(other.getByLabel(/Larger text/)).toBeChecked();
+    await expect(page.getByLabel(/Larger text/)).toBeChecked();
+    await page.goto("/app/guides");
+    await expect(page.locator("html")).toHaveClass(/large-text/);
+    await expect(page.locator("html")).toHaveClass(/calm-mode/);
+    expect(
+      await other.evaluate(() => localStorage.getItem("e18-calm-mode"))
+    ).toBeNull();
+    await other.getByLabel(/Calm mode/).uncheck();
+    await expect(other.getByLabel(/Calm mode/)).toBeEnabled();
+    await page.reload();
+    await expect(page.locator("html")).toHaveClass(/large-text/);
+    await expect(page.locator("html")).not.toHaveClass(/calm-mode/);
+  } finally {
+    await other.close();
+  }
+});
+
+test("a failed import keeps browser settings and a failed save rolls back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("e18-large-text", "true"));
+  const importRoute = "**/api/trpc/*importDisplayPreferences*";
+  await page.route(importRoute, route => route.abort());
+  await signIn(page, 4, "/app/profile");
+  await expect(
+    page.getByText(/could not load your display preferences/)
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem("e18-large-text"))
+  ).toBe("true");
+  await page.unroute(importRoute);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByLabel(/Larger text/)).toBeChecked();
+  expect(
+    await page.evaluate(() => localStorage.getItem("e18-large-text"))
+  ).toBeNull();
+  await page.route("**/api/trpc/*updateDisplayPreference*", route =>
+    route.abort()
+  );
+  await page.getByLabel(/Larger text/).click();
+  await expect(page.getByText(/could not save that change/)).toBeVisible();
+  await expect(page.getByLabel(/Larger text/)).toBeChecked();
+  await expect(page.locator("html")).toHaveClass(/large-text/);
 });
 
 test("shared provider signs out, clears local preferences and protects the admin page", async ({

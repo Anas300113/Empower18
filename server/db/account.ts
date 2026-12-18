@@ -3,6 +3,7 @@ import {
   applicationEvents,
   applicationTasks,
   cvDocuments,
+  displayPreferences,
   mentoringRequests,
   notificationPreferences,
   notifications,
@@ -26,7 +27,7 @@ export async function getAccountDataExport(userId: string) {
   if (!db) throw new Error("Database is not available");
 
   const [profileRows, studentProfileRows, savedRows, applicationRows, cvRows,
-    pathwayRows, mentoringRows, preferenceRows, notificationRows, resumeRows] =
+    pathwayRows, mentoringRows, displayRows, preferenceRows, notificationRows, resumeRows] =
     await Promise.all([
       db.select().from(profiles).where(eq(profiles.userId, userId)),
       db.select().from(studentProfiles).where(eq(studentProfiles.userId, userId)),
@@ -48,6 +49,7 @@ export async function getAccountDataExport(userId: string) {
       db.select().from(cvDocuments).where(eq(cvDocuments.userId, userId)),
       db.select().from(pathwayPlans).where(eq(pathwayPlans.userId, userId)),
       db.select().from(mentoringRequests).where(eq(mentoringRequests.userId, userId)),
+      db.select().from(displayPreferences).where(eq(displayPreferences.userId, userId)),
       db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId)),
       db.select().from(notifications).where(eq(notifications.userId, userId)),
       db.select({
@@ -115,6 +117,7 @@ export async function getAccountDataExport(userId: string) {
     cvDocuments: cvRows,
     pathwayPlans: pathwayRows,
     mentoringRequests: mentoringRows,
+    displayPreferences: displayRows,
     notificationPreferences: preferenceRows,
     notifications: notificationRows,
     resumeMetadata: resumeRows,

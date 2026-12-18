@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/pages/workspace/components/controls";
-import { useStored } from "@/pages/workspace/storage";
+import { useDisplayPreferences } from "@/contexts/DisplayPreferences";
 
 export default function ProfileScreen() {
   const utils = trpc.useUtils();
@@ -20,15 +20,10 @@ export default function ProfileScreen() {
     onError: error => toast.error(error.message),
   });
   const [name, setName] = useState("");
-  const [calm, setCalm] = useStored("e18-calm-mode", false);
-  const [large, setLarge] = useStored("e18-large-text", false);
+  const display = useDisplayPreferences();
   useEffect(() => {
     setName(profile.data?.profile?.displayName || "");
   }, [profile.data?.profile?.displayName]);
-  useEffect(() => {
-    document.documentElement.classList.toggle("large-text", large);
-    return () => document.documentElement.classList.remove("large-text");
-  }, [large]);
   const student = profile.data?.studentProfile;
   const routes = student?.routesOfInterest || [];
   const downloadAccountData = async () => {
@@ -134,9 +129,21 @@ export default function ProfileScreen() {
         <section className="display-settings">
           <h2>Display and comfort</h2>
           <p className="field-hint">
-            These display preferences are saved only in this browser and will
-            not follow you to another device.
+            {display.signedIn
+              ? "Your display preferences are saved to your account and follow you across devices."
+              : "These display preferences are saved only in this browser and will not follow you to another device."}
           </p>
+          {display.loadFailed && (
+            <p role="alert">
+              We could not load your display preferences.{" "}
+              <button type="button" onClick={display.retry}>
+                Try again
+              </button>
+            </p>
+          )}
+          {display.saveFailed && (
+            <p role="alert">We could not save that change. Please try again.</p>
+          )}
           <label className="comfort-setting">
             <span>
               <strong>Calm mode</strong>
@@ -144,14 +151,9 @@ export default function ProfileScreen() {
             </span>
             <input
               type="checkbox"
-              checked={calm}
-              onChange={e => {
-                setCalm(e.target.checked);
-                document.documentElement.classList.toggle(
-                  "calm-mode",
-                  e.target.checked
-                );
-              }}
+              checked={display.calmMode}
+              disabled={display.disabled}
+              onChange={e => display.change("calmMode", e.target.checked)}
             />
           </label>
           <label className="comfort-setting">
@@ -161,8 +163,9 @@ export default function ProfileScreen() {
             </span>
             <input
               type="checkbox"
-              checked={large}
-              onChange={e => setLarge(e.target.checked)}
+              checked={display.largeText}
+              disabled={display.disabled}
+              onChange={e => display.change("largeText", e.target.checked)}
             />
           </label>
         </section>

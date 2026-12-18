@@ -44,7 +44,9 @@ The live catalogue count and hosted database state are environment-dependent. Do
 
 The build pre-renders landing, Explore and Guides with route metadata. Live listings and resources load in the browser. Set `VITE_PUBLIC_ORIGIN` to a valid HTTPS origin at build time for canonical links and the sitemap. Express and Nitro return HTTP 404 for unknown paths and unavailable listings. A failed listing lookup returns 503. Full listing content is still client-rendered.
 
-Display preferences remain browser-local. Account export exists. Account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+Migration `0030` adds owner-only display preferences. Guests use browser storage. After sign-in, existing account settings win over browser values. The app clears the two browser keys after confirming persistence. Account exports include `displayPreferences`.
+
+Account export exists. Account deletion is [design only](docs/ACCOUNT-DELETION-DESIGN.md). Calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
 
 The package manifest declares MIT, but the repository has no `LICENSE` file. The repository owner must confirm licensing intent before a legal license file or alternative package setting is chosen. Branch protection, required checks, production monitoring and hosting settings are external account configuration and have not been changed or verified by this repository work.
 

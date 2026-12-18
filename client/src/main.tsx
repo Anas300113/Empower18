@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
 import { AuthProvider } from "./_core/hooks/useAuth";
+import { DisplayPreferencesProvider } from "./contexts/DisplayPreferences";
 import { getAccessToken } from "./_core/auth";
 import "./index.css";
 
@@ -61,7 +62,9 @@ createRoot(document.getElementById("root")!).render(
   <trpc.Provider client={trpcClient} queryClient={queryClient}>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <App />
+        <DisplayPreferencesProvider>
+          <App />
+        </DisplayPreferencesProvider>
       </AuthProvider>
     </QueryClientProvider>
   </trpc.Provider>
