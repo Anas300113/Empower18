@@ -7,6 +7,7 @@ import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
+import { guestSearchResponseMeta } from "./guestSearch";
 import { createContext } from "./context";
 import { registerMaintenanceRoutes } from "./maintenance";
 import { serveStatic, setupVite } from "./vite";
@@ -77,6 +78,7 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      responseMeta: guestSearchResponseMeta,
     })
   );
   // development mode uses Vite, production mode uses static files

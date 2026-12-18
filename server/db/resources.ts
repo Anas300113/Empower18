@@ -13,7 +13,20 @@ export async function listPublishedResources(
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   return db
-    .select()
+    .select({
+      id: curatedResources.id,
+      kind: curatedResources.kind,
+      title: curatedResources.title,
+      summary: curatedResources.summary,
+      organisation: curatedResources.organisation,
+      officialUrl: curatedResources.officialUrl,
+      sourceUrl: curatedResources.sourceUrl,
+      eligibility: curatedResources.eligibility,
+      location: curatedResources.location,
+      route: curatedResources.route,
+      tags: curatedResources.tags,
+      reviewedAt: curatedResources.reviewedAt,
+    })
     .from(curatedResources)
     .where(
       and(
