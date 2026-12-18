@@ -23,7 +23,10 @@ const tokens = new Map<string, (typeof users)[number]>();
 // Only the hosted identity service is simulated. The built server must still
 // verify the bearer via getUser, resolve roles and execute real database calls.
 const identity = createServer(async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "http://127.0.0.1:4174");
+  res.setHeader(
+    "Access-Control-Allow-Origin",
+    test.info().project.use.baseURL!
+  );
   res.setHeader(
     "Access-Control-Allow-Headers",
     req.headers["access-control-request-headers"] ?? ""
@@ -345,7 +348,7 @@ test("onboarding, bookmark, tracker, goals, alerts and account export stay priva
   }
 });
 
-test("private tracker notes, personal dates and calendar export on mobile", async ({
+test("private tracker notes, personal dates and calendar export on mobile @private-data", async ({
   page,
   request,
 }) => {
@@ -428,7 +431,7 @@ test("private tracker notes, personal dates and calendar export on mobile", asyn
   );
 });
 
-test("display preferences migrate once and follow the account across devices", async ({
+test("display preferences migrate once and follow the account across devices @private-data", async ({
   page,
   browser,
   baseURL,
@@ -502,7 +505,7 @@ test("display preferences migrate once and follow the account across devices", a
   }
 });
 
-test("a failed import keeps browser settings and a failed save rolls back", async ({
+test("a failed import keeps browser settings and a failed save rolls back @private-data", async ({
   page,
 }) => {
   await page.goto("/");
@@ -652,7 +655,7 @@ test("admin confirms a reason, suppresses a feed identity, closes a manual listi
   }
 });
 
-test("Build saves a private CV, Connect stays reachable and alert settings persist", async ({
+test("Build saves a private CV, Connect stays reachable and alert settings persist @private-data", async ({
   page,
 }) => {
   await signIn(page, 1, "/app/home");
