@@ -114,6 +114,31 @@ async function download(page: Page) {
   return JSON.parse(content);
 }
 
+test("Express serves published details and rejects unavailable pages", async ({
+  request,
+}) => {
+  const page = await request.get("/app/guides");
+  expect(page.status()).toBe(200);
+  expect(await page.text()).toContain("<h1>Work experience guides</h1>");
+  expect((await request.get("/app/explore?page=2")).status()).toBe(200);
+  expect((await request.get("/app/absent")).status()).toBe(404);
+  const path = "/app/opening/" + listing;
+  expect((await request.get(path)).status()).toBe(200);
+  expect(
+    (
+      await request.get("/app/opening/00000000-0000-4000-8000-000000000000")
+    ).status()
+  ).toBe(404);
+  await sql`UPDATE opportunities SET is_published=false WHERE id=${listing}`;
+  try {
+    const response = await request.get(path);
+    expect(response.status()).toBe(404);
+    expect(await response.text()).not.toContain(title);
+  } finally {
+    await sql`UPDATE opportunities SET is_published=true WHERE id=${listing}`;
+  }
+});
+
 test("guests can browse public screens without requesting private data", async ({
   page,
 }) => {

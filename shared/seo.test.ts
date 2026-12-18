@@ -46,6 +46,7 @@ describe("public SEO safeguards", () => {
     const xml = createPublicSitemap("https://jobs.example");
     expect(xml).toContain("https://jobs.example/");
     expect(xml).toContain("https://jobs.example/app/explore");
+    expect(xml).toContain("https://jobs.example/app/guides");
     expect(xml).not.toContain("/app/tracker");
     expect(xml).not.toContain("/app/opening/");
     expect(() => createPublicSitemap("http://localhost:3000")).toThrow(

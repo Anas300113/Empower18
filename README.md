@@ -40,7 +40,9 @@ The live catalogue count and hosted database state are environment-dependent. Do
 
 ## Known limits
 
-The app currently sends a client-rendered shell for public pages. Route-specific metadata is set after JavaScript runs, and unknown routes may receive the SPA shell with HTTP 200. Server rendering or static prerendering and true route-level 404 responses are not implemented. Display preferences remain browser-local. Account export exists; account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+The build pre-renders landing, Explore and Guides with route metadata. Live listings and resources load in the browser. Set `VITE_PUBLIC_ORIGIN` to a valid HTTPS origin at build time for canonical links and the sitemap. Express and Nitro return HTTP 404 for unknown paths and unavailable listings. A failed listing lookup returns 503. Full listing content is still client-rendered.
+
+Display preferences remain browser-local. Account export exists. Account deletion, calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
 
 The package manifest declares MIT, but the repository has no `LICENSE` file. The repository owner must confirm licensing intent before a legal license file or alternative package setting is chosen. Branch protection, required checks, production monitoring and hosting settings are external account configuration and have not been changed or verified by this repository work.
 

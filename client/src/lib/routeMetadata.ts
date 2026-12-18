@@ -5,6 +5,8 @@ import {
   resolvePublicOrigin,
 } from "@shared/seo";
 
+import { publicPage } from "@shared/pages";
+
 const origin = resolvePublicOrigin(import.meta.env.VITE_PUBLIC_ORIGIN);
 const jsonLdId = "e18-opportunity-jsonld";
 
@@ -93,22 +95,12 @@ export function applyRouteMetadata(metadata: RouteMetadata) {
 export function applyWorkspaceMetadata(path: string) {
   const normalizedPath = path.split("?")[0].replace(/\/$/, "") || "/";
   if (/^\/app\/opening\/[^/]+$/.test(normalizedPath)) return;
-  if (normalizedPath === "/") {
+  const page = publicPage(normalizedPath);
+  if (page) {
     applyRouteMetadata({
-      title: "Find your next step after school | Empower18",
-      description:
-        "Explore current UK opportunities and practical support for your next step after school.",
-      canonicalPath: "/",
-      indexable: true,
-    });
-    return;
-  }
-  if (normalizedPath === "/app/explore") {
-    applyRouteMetadata({
-      title: "Explore published opportunities | Empower18",
-      description:
-        "Search and filter current, reviewed opportunities across the UK, with original listing links and source details.",
-      canonicalPath: "/app/explore",
+      title: page.title,
+      description: page.description,
+      canonicalPath: normalizedPath,
       indexable: true,
     });
     return;

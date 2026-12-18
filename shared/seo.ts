@@ -1,4 +1,5 @@
 import { hasRecognizedUkDistrict } from "./location-eligibility";
+import { publicPages } from "./pages";
 
 export type PublicSeoRoute = {
   title: string;
@@ -62,7 +63,7 @@ export function resolvePublicOrigin(value: string | undefined): string | null {
 export function createPublicSitemap(origin: string): string {
   const publicOrigin = resolvePublicOrigin(origin);
   if (!publicOrigin) throw new Error("A valid HTTPS public origin is required");
-  const urls = ["/", "/app/explore"];
+  const urls = Object.keys(publicPages);
   const entries = urls
     .map(
       path =>
