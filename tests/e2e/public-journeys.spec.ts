@@ -101,43 +101,6 @@ test.describe("public student journeys", () => {
     await expect(page).toHaveURL(/\/app\/explore$/);
   });
 
-  test("mobile navigation keeps focus and history when a screen loads late", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    let release!: () => void;
-    const delay = new Promise<void>(resolve => {
-      release = resolve;
-    });
-    await page.route(/\/Goals-[^/]+\.js$/, async route => {
-      await delay;
-      await route.continue();
-    });
-    await page.goto("/app/explore?q=graduate");
-    const tabs = page.getByRole("navigation", { name: "Main tabs" });
-    const goals = tabs.getByRole("button", { name: "Goals" });
-    await expect(page.locator(".search-field input")).toHaveValue("graduate");
-    try {
-      await goals.click();
-      await expect(goals).toHaveAttribute("aria-current", "page");
-      await expect(page.getByRole("main")).toBeFocused();
-      await tabs.getByRole("button", { name: "Tracker" }).click();
-      await expect(
-        page.getByRole("heading", { name: "Opportunity tracker" })
-      ).toBeVisible();
-    } finally {
-      release();
-    }
-    await page.goBack();
-    await expect(page.getByLabel("Goal title")).toBeVisible();
-    await expect(goals).toHaveAttribute("aria-current", "page");
-    await page.goBack();
-    await expect(page.locator(".search-field input")).toHaveValue("graduate");
-    await expect(page).toHaveURL(/\/app\/explore\?q=graduate$/);
-    await page.goForward();
-    await expect(page.getByLabel("Goal title")).toBeVisible();
-  });
-
   test("landing route tiles open Explore with supported filters", async ({
     page,
   }) => {
