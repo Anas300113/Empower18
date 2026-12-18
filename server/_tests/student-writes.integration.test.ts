@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getSql } from "../db";
 import { getNotificationPreferences } from "../db/notifications";
+import { getDisplayPreferences, importDisplayPreferences, updateDisplayPreference } from "../db/display-preferences";
 import {
   getProfileByUserId,
   getStudentProfileByUserId,
@@ -28,6 +29,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await sql`INSERT INTO auth.users (id,email) VALUES (${user},${user + "@example.test"})`;
       await sql`INSERT INTO opportunities(id,title,description,type) VALUES (${opening},'Concurrent test','Local fixture','internship')`;
       await sql`INSERT INTO student_applications(id,user_id,opportunity_id) VALUES (${application},${user},${opening})`;
+    });
+
+    it("keeps the winning import and merges concurrent edits to different settings", async () => {
+      expect(await getDisplayPreferences(user)).toBeNull();
+      const [first, second] = await Promise.all([
+        importDisplayPreferences(user,{calmMode:true,largeText:false}),
+        importDisplayPreferences(user,{calmMode:false,largeText:true}),
+      ]);
+      expect(first).toEqual(second);
+      expect(first.calmMode).not.toBe(first.largeText);
+      await Promise.all([
+        updateDisplayPreference(user,"calmMode",false),
+        updateDisplayPreference(user,"largeText",false),
+      ]);
+      expect(await importDisplayPreferences(user,{calmMode:true,largeText:true})).toEqual({calmMode:false,largeText:false});
+      expect(await getDisplayPreferences(user)).toEqual({calmMode:false,largeText:false});
     });
 
     afterAll(async () => {

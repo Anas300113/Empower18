@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   publicProcedure,
+  protectedProcedure,
   studentProcedure,
   router,
 } from "../_core/trpc";
@@ -11,8 +12,22 @@ import {
   ensureStudentRole,
 } from "../db/profile";
 import { onboardingInputSchema } from "../../shared/onboarding";
+import {
+  getDisplayPreferences,
+  importDisplayPreferences,
+  updateDisplayPreference,
+} from "../db/display-preferences";
 
 export const profileRouter = router({
+  displayPreferences: protectedProcedure.query(({ ctx }) =>
+    getDisplayPreferences(ctx.user.id)
+  ),
+  importDisplayPreferences: protectedProcedure
+    .input(z.strictObject({ calmMode: z.boolean(), largeText: z.boolean() }))
+    .mutation(({ ctx, input }) => importDisplayPreferences(ctx.user.id, input)),
+  updateDisplayPreference: protectedProcedure
+    .input(z.strictObject({ key: z.enum(["calmMode", "largeText"]), value: z.boolean() }))
+    .mutation(({ ctx, input }) => updateDisplayPreference(ctx.user.id, input.key, input.value)),
   /**
    * Get the current user's full profile (profile + student profile + roles).
    */
