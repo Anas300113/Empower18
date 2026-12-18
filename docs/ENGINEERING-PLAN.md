@@ -6,7 +6,7 @@
 
 ## Current engineering plan
 
-PRs #2 through #14 are merged. Use the [backlog](../TODO.md) and [pilot gates](PILOT-READINESS.md) for current decisions.
+The table records the baseline through #14. See the [release guide](RELEASE-15-21.md) for subsequent work. Use the [backlog](../TODO.md) and [pilot gates](PILOT-READINESS.md) for current decisions.
 
 | Merged work | Evidence on main |
 |---|---|
@@ -17,14 +17,11 @@ PRs #2 through #14 are merged. Use the [backlog](../TODO.md) and [pilot gates](P
 
 The four-step onboarding flow replaces the removed seven-step flow. The Workopia snapshot is absent from the current tree. Its history and permission status remain separate issues.
 
-### Next PRs in order
+### Release checks
 
-1. Pin the guest procedure list and public fields. Limit guest catalogue searches across both server adapters.
-2. Supply an operator-run, read-only comparison of RLS status and policies against disposable PostgreSQL.
-3. Prove dependency reachability before removing wrappers or packages. Nitro handlers import `h3` directly.
-4. Pre-render landing, Explore and Guides with route metadata and return real HTTP 404s for missing pages and unavailable listings.
-5. Persist calm mode and large text with owner-only RLS and a one-time import of browser preferences.
-6. Submit an account deletion design for review. Implementation requires separate approval.
+PRs #15-19 cover the backlog, guest API, read-only RLS comparison, dependency cleanup and public HTML. Verify the route matrix on the intended host and record policy differences. PR #21 supplies the [deletion design](ACCOUNT-DELETION-DESIGN.md) for review only.
+
+PR #20 requires migration 0030 before deployment. Confirm the operator has applied it before enabling account settings and the extended export.
 
 ## Historical record from 9 December 2026
 

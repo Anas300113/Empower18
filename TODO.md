@@ -1,6 +1,6 @@
 # Empower18 delivery backlog
 
-A route or button is complete only when its data, access controls, tests and governance are in place. Reconciled on 17 December 2026 against [main at 9c23b9e](https://github.com/Anas300113/Empower18/commit/9c23b9e39ef9eebcb79a6e7133b47dc726be808c) after PRs #2 through #14. See the [engineering plan](docs/ENGINEERING-PLAN.md) for delivery order and [pilot readiness](docs/PILOT-READINESS.md) for operational gates. Historical findings and reports are indexed in [`docs/archive/README.md`](docs/archive/README.md).
+A route or button is complete only when its data, access controls, tests and governance are in place. See the [release guide](docs/RELEASE-15-21.md) for changes since PR #14. See the [engineering plan](docs/ENGINEERING-PLAN.md) for delivery order and [pilot readiness](docs/PILOT-READINESS.md) for operational gates. Historical findings and reports are indexed in [`docs/archive/README.md`](docs/archive/README.md).
 
 ## P0 — pilot safety and usefulness
 
@@ -13,7 +13,7 @@ A route or button is complete only when its data, access controls, tests and gov
 
 ## P1 — complete the student toolkit
 
-- [ ] Persist display preferences server-side with account-scoped tests; they are browser-local today.
+- [ ] Confirm migration 0030 before releasing #20. Check preference import, account isolation and export on an authorised preview.
 - [ ] Add tracker notes and dates, authenticated calendar export and season statistics using the existing ownership model.
 - [ ] Add UCAS preparation, cover-letter drafting, practice drills and interview preparation only with approved scope, data contracts, safeguards and regression tests.
 - [ ] Add action-based streaks only after the organisation approves the measurement definition and student-facing privacy language.
@@ -23,14 +23,13 @@ A route or button is complete only when its data, access controls, tests and gov
 
 ## P1 — operational readiness
 
-- [ ] Submit an account deletion design for approval covering backup retention, legal holds, audit evidence and recovery. Keep implementation separate. Authenticated data export exists; deletion is not implemented.
+- [ ] Review the [deletion design](docs/ACCOUNT-DELETION-DESIGN.md) with safeguarding and privacy owners. Deletion still requires separate implementation approval.
 - [ ] Add privacy-scrubbed error reporting, uptime alerts and zero-catalogue alerts after deployment ownership and recipients are approved.
 - [ ] Add consent-based analytics only after purpose, retention, vendor, age-appropriate consent and safeguarding review are approved.
-- [ ] Add crawler-visible public HTML and route-specific 404 behavior. Current SEO metadata is client-side and unknown SPA routes may return HTTP 200.
-- [ ] Test the complete guest procedure allow-list and public response fields. Add a guest search limit across Express and Nitro.
-- [ ] Provide a read-only RLS comparison script and checklist for the deployment owner.
+- [ ] Verify the [public HTML and status matrix](docs/RELEASE-15-21.md) on the target host.
+- [ ] Check client IP handling and shared-network limits in the approved preview.
+- [ ] Complete the [read-only RLS comparison](docs/PRODUCTION-RLS-CHECK.md) and record the deployment owner decision.
 - [ ] Confirm Vercel and Supabase production settings with the account owner. Repository evidence does not establish the live Vercel/Supabase configuration.
-- [ ] Review and remove only packages proven unreachable from the live application; wrapper-only package candidates have been identified but not removed pending dependency-graph validation.
 - [ ] Confirm branch-protection rules, required checks, review requirements and release ownership with the GitHub repository owner. No remote protection settings have been changed.
 
 ## P2 — governed operations and impact

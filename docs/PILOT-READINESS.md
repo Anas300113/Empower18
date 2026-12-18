@@ -1,6 +1,6 @@
 # Empower18 pilot readiness
 
-**An unsupervised youth pilot remains blocked.** This assessment covers [main at 9c23b9e](https://github.com/Anas300113/Empower18/commit/9c23b9e39ef9eebcb79a6e7133b47dc726be808c) on 17 December 2026, after PRs #2 through #14.
+**An unsupervised youth pilot remains blocked.** The [release guide](RELEASE-15-21.md) lists changes since #14 and the remaining deployment checks.
 
 The table separates repository tests from operational sign-off. Production observations are historical. This review used repository and CI evidence only.
 
@@ -10,7 +10,7 @@ The table separates repository tests from operational sign-off. Production obser
 |---|---:|---:|---:|---|
 | Authentication and role checks | Single AuthProvider and protected procedures | Session, logout and admin gate tests | Provider journey unverified here | Supervised sign-in, recovery and logout |
 | Opportunity publication safeguards | Publication checks and takedown suppression | Router and admin browser tests | Catalogue quality unverified | Permission, provenance and catalogue review |
-| Discovery and tracker | Lazy workspace screens and guest browsing | Guest private-request checks, signed-in save and tracker journeys | Device coverage unverified | Mobile and accessibility review, guest API limits |
+| Discovery and tracker | Lazy workspace screens and guest browsing | Guest private-request checks, signed-in save and tracker journeys | Device coverage unverified | Mobile and accessibility review, proxy and shared-IP limit checks |
 | Onboarding | Four authenticated steps and migration 0029 | Fixture-based onboarding and age-band coverage | Live onboarding unverified | Supervised account journey |
 | Structured CV builder | Private documents and print export | Browser save and cross-student isolation tests | Live RLS unverified | Compare policies and exercise PDF export |
 | AI CV/application assistance | No | No | No | Provider, safety evaluation, limits and consent |
@@ -20,7 +20,7 @@ The table separates repository tests from operational sign-off. Production obser
 | Mentoring | Staff-mediated request/review model | Authorization coverage | Deployed | Safeguarding lead and approved group-event process |
 | Notifications | Persistent in-app state and preferences | Authorization coverage | Deployed; no external delivery | Delivery provider, consent and QA |
 | Impact measurement | No | No | No | Cohort design and data-minimisation approval |
-| Data export and deletion | Authenticated application export only | Two-account browser downloads and database isolation tests | Privacy-request process unverified | Review deletion design, retention and backup handling |
+| Data export and deletion | Authenticated application export only | Two-account browser downloads and database isolation tests | Privacy-request process unverified | Review [deletion design](ACCOUNT-DELETION-DESIGN.md), retention and backup handling |
 | Accessibility | Partial technical affordances | No full audit | Not verified | WCAG 2.2 AA human/device assessment |
 
 ## Minimum pilot gates

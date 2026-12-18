@@ -1,5 +1,7 @@
 # Empower18
 
+[Release guide for PRs 15-21](docs/RELEASE-15-21.md) covers guest access, public routes, database prerequisites and rollback.
+
 [![CI](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Anas300113/Empower18/actions/workflows/ci.yml)
 
 Empower18 helps young people aged 16–18 discover opportunities across the UK, compare post-18 routes, prepare applications and take a practical next step. It represents university, apprenticeships, T Levels, further education, vocational routes, direct employment and entrepreneurship without assuming that one route is right for everyone.
