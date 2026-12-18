@@ -2,6 +2,12 @@ import { expect, test } from "@playwright/test";
 import { getViolations, injectAxe } from "axe-playwright";
 
 test.describe("public student journeys", () => {
+  test("Nitro rejects anonymous calendar downloads", async ({ request }) => {
+    const response = await request.get("/api/calendar.ics");
+    expect(response.status()).toBe(401);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  });
+
   test("public HTML contains route content and metadata without JavaScript", async ({
     browser,
   }) => {

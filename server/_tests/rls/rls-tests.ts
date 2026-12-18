@@ -203,6 +203,33 @@ describeWithDatabase("RLS — cross-student application isolation", () => {
     });
   });
 
+  it("keeps tracker dates private even when the listing is shared", async () => {
+    await withAuthenticatedUser("studentB", async (tx, ids) => {
+      await tx`INSERT INTO tracker_item_dates(application_id, kind, day)
+        VALUES (${ids.applicationB}, 'deadline', '2030-06-01')`;
+      expect(await tx`SELECT id FROM tracker_item_dates WHERE application_id = ${ids.applicationB}`).toHaveLength(1);
+      await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({sub: ids.studentA, role:"authenticated"})}, true)`;
+      expect(await tx`SELECT id FROM tracker_item_dates WHERE application_id = ${ids.applicationB}`).toHaveLength(0);
+      expect(await tx`UPDATE tracker_item_dates SET kind = 'interview' WHERE application_id = ${ids.applicationB} RETURNING id`).toHaveLength(0);
+      expect(await tx`DELETE FROM tracker_item_dates WHERE application_id = ${ids.applicationB} RETURNING id`).toHaveLength(0);
+    });
+  });
+
+  it("rejects attaching a date to another student's application", async () => {
+    await expect(withAuthenticatedUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO tracker_item_dates(application_id, kind, day)
+        VALUES (${ids.applicationB}, 'deadline', '2030-06-01')`;
+    })).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("rejects moving a private date to another student's application", async () => {
+    await expect(withAuthenticatedUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO tracker_item_dates(application_id, kind, day)
+        VALUES (${ids.applicationA}, 'deadline', '2030-06-01')`;
+      await tx`UPDATE tracker_item_dates SET application_id = ${ids.applicationB} WHERE application_id = ${ids.applicationA}`;
+    })).rejects.toMatchObject({ code: "42501" });
+  });
+
   it("prevents reading tasks attached to another student's application", async () => {
     await withAuthenticatedUser("studentA", async (tx, ids) => {
       const rows = await tx`

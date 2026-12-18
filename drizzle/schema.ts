@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -628,6 +629,22 @@ export const studentApplications = pgTable(
 
 export type StudentApplication = typeof studentApplications.$inferSelect;
 export type InsertStudentApplication = typeof studentApplications.$inferInsert;
+
+export const trackerItemDates = pgTable(
+  "tracker_item_dates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => studentApplications.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 12, enum: ["deadline", "interview", "follow-up", "custom"] }).notNull(),
+    label: varchar("label", { length: 80 }),
+    day: date("day").notNull(),
+    clock: varchar("clock", { length: 5 }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  t => [index("tracker_dates_application_day_idx").on(t.applicationId, t.day)]
+);
 
 export const applicationEvents = pgTable(
   "application_events",

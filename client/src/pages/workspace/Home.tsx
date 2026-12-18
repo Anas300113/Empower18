@@ -1,6 +1,7 @@
 import { ArrowRight, Bookmark, UserRound } from "lucide-react";
 import { useMemo, useState } from "react";
 import { isDeadlineUrgent } from "@shared/deadlines";
+import { UpcomingDates } from "./components/UpcomingDates";
 import { EmptyState } from "@/pages/workspace/components/controls";
 import {
   type Opening,
@@ -127,6 +128,7 @@ export default function HomeScreen({
           <UserRound size={20} />
         </button>
       </div>
+      <UpcomingDates navigate={navigate} />
       <div
         className="filter-row"
         role="group"

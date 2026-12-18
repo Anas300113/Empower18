@@ -1,4 +1,6 @@
 import { ArrowRight, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { CalendarDownload, TrackerDetails } from "./components/TrackerDetails";
 import type { inferRouterInputs } from "@trpc/server";
 import { trpc, type AppRouter } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -37,6 +39,7 @@ export default function TrackerScreen({
   navigate: (path: string) => void;
 }) {
   const applications = trpc.applications.list.useQuery();
+  const [selectedId, select] = useState<string | null>(null);
   const utils = trpc.useUtils();
   const updateStage = trpc.applications.updateStage.useMutation({
     onSuccess: () => {
@@ -46,6 +49,7 @@ export default function TrackerScreen({
     onError: error => toast.error(error.message),
   });
   const items = applications.data || [];
+  const selected = items.find(item => item.id === selectedId);
   return (
     <>
       <div className="page-heading heading-with-actions">
@@ -63,7 +67,17 @@ export default function TrackerScreen({
         <span>Private to your account</span>
         <span>·</span>
         <span>{applications.isLoading ? "Loading…" : "Updated just now"}</span>
+        {items.length > 0 && <CalendarDownload />}
       </div>
+      {selected && (
+        <TrackerDetails
+          key={selected.id}
+          applicationId={selected.id}
+          title={selected.opportunity.title}
+          notes={selected.notes}
+          close={() => select(null)}
+        />
+      )}
       <div className="tracker-switch" role="group" aria-label="Tracker layout">
         <button
           type="button"
@@ -139,6 +153,13 @@ export default function TrackerScreen({
                         ? `Closes ${formatOpportunityDate(item.opportunity.applicationDeadlineAt)}`
                         : "No closing date supplied"}
                     </span>
+                    <Button
+                      variant="secondary"
+                      className="tracker-edit"
+                      onClick={() => select(item.id)}
+                    >
+                      Notes and dates
+                    </Button>
                     <label className="stage-select-label">
                       Move to{" "}
                       <select

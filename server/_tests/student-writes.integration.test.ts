@@ -10,6 +10,7 @@ import {
   upsertStudentProfile,
 } from "../db/profile";
 import { updateApplicationStage } from "../db/applications";
+import { deleteTrackerDate, listTrackerDates, saveTrackerDate } from "../db/tracker-dates";
 import { disposableUrl } from "./helpers/disposable-url";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)(
@@ -83,6 +84,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         district: "Warwick",
         interests: ["Technology"],
       });
+    });
+
+    it("scopes calendar reads and all date mutations to the parent owner", async () => {
+      const other = randomUUID();
+      const input = { applicationId: application, kind: "interview", label: null, day: "2099-07-12", clock: "10:30" } as const;
+      await expect(saveTrackerDate(other, input)).rejects.toThrow("Application not found");
+      await saveTrackerDate(user, input);
+      const [date] = await listTrackerDates(user, "all");
+      expect(date.utc).toBe("20990712T093000Z");
+      expect(await listTrackerDates(other, "all")).toEqual([]);
+      await expect(saveTrackerDate(other, { ...input, id:date.id, clock:null })).rejects.toThrow("Application not found");
+      await expect(deleteTrackerDate(other, date.id)).rejects.toThrow("Application not found");
+      await saveTrackerDate(user, { ...input, id:date.id, day:"2099-01-12" });
+      expect(await listTrackerDates(user, "all")).toMatchObject([{ id:date.id, utc:"20990112T103000Z" }]);
+      await deleteTrackerDate(user, date.id);
+      expect(await listTrackerDates(user, "all")).toEqual([]);
+    });
+
+    it("rejects skipped UK clock times and selects the next five in order", async () => {
+      const input = { applicationId: application, kind: "deadline", label:null, day:"2030-03-31", clock:"01:30" } as const;
+      await expect(saveTrackerDate(user, input)).rejects.toMatchObject({code:"23514"});
+      for (const day of ["2001-01-01", "2099-02-03","2099-02-02","2099-02-01","2099-02-04","2099-02-05","2099-02-06"])
+        await saveTrackerDate(user, {...input, day, clock:null});
+      const rows = await listTrackerDates(user, "upcoming");
+      expect(rows.map(row => row.day)).toEqual(["2099-02-01","2099-02-02","2099-02-03","2099-02-04","2099-02-05"]);
     });
 
     it("keeps the first submission and every stage event under contention", async () => {
