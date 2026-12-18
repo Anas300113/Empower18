@@ -9,6 +9,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { guestSearchResponseMeta } from "./guestSearch";
 import { createContext } from "./context";
+import { calendarResponse } from "./calendar";
 import { registerMaintenanceRoutes } from "./maintenance";
 import { serveStatic, setupVite } from "./vite";
 import { ENV } from "./env";
@@ -59,6 +60,11 @@ async function startServer() {
     if (!result.allowed)
       return res.status(429).json({ error: "Too many requests. Please try again shortly." });
     next();
+  });
+  app.get("/api/calendar.ics", async (req, res) => {
+    const response = await calendarResponse(req.headers.authorization);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    res.status(response.status).send(await response.text());
   });
   app.get("/api/health", (_req, res) =>
     res.set("Cache-Control", "no-store").json({ status: "ok" })
