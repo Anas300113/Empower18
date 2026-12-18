@@ -35,11 +35,7 @@ export function calendarFile(entries: CalendarDate[]) {
     lines.push(
       "BEGIN:VEVENT",
       "UID:" + item.id + "@empower18",
-      "DTSTAMP:" +
-        item.updatedAt
-          .toISOString()
-          .replace(/[-:]/g, "")
-          .replace(/\.\d{3}/, ""),
+      "DTSTAMP:" + item.stamp,
       item.utc
         ? "DTSTART:" + item.utc
         : "DTSTART;VALUE=DATE:" + item.day.replaceAll("-", ""),

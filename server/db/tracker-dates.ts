@@ -3,7 +3,11 @@ import type { trackerItemDates } from "../../drizzle/schema";
 
 type TrackerDate = typeof trackerItemDates.$inferSelect;
 type Entry = Omit<TrackerDate, "id" | "updatedAt">;
-export type CalendarDate = TrackerDate & { title: string; utc: string | null };
+export type CalendarDate = Omit<TrackerDate, "updatedAt"> & {
+  title: string;
+  utc: string | null;
+  stamp: string;
+};
 
 async function connection() {
   const sql = await getSql();
@@ -20,7 +24,8 @@ export async function listTrackerDates(
   const upcoming = scope === "upcoming";
   return sql<CalendarDate[]>`
     SELECT d.id, d.application_id AS "applicationId", d.kind, d.label,
-      d.day::text AS day, d.clock, d.updated_at AS "updatedAt", o.title,
+      d.day::text AS day, d.clock, o.title,
+      to_char(d.updated_at AT TIME ZONE 'UTC', 'YYYYMMDD"T"HH24MISS"Z"') AS stamp,
       to_char(((d.day + d.clock::time) AT TIME ZONE 'Europe/London') AT TIME ZONE 'UTC',
               'YYYYMMDD"T"HH24MISS"Z"') AS utc
     FROM tracker_item_dates d

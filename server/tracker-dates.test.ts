@@ -10,7 +10,7 @@ const date = {
   day: "2030-02-01",
   clock: null,
   utc: null,
-  updatedAt: new Date("2029-10-02T18:20:27Z"),
+  stamp: "20291002T182027Z",
   title: "Arts",
 } as const;
 
