@@ -114,6 +114,83 @@ async function download(page: Page) {
   return JSON.parse(content);
 }
 
+test("guest navigation to private tracking requires sign-in", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/explore?q=graduate");
+  await expect(page.getByLabel("Search openings")).toHaveValue("graduate");
+  await page
+    .getByRole("navigation", { name: "Main tabs" })
+    .getByRole("button", { name: "Tracker" })
+    .click();
+  await expect(page).toHaveURL(/\/signin\?next=%2Fapp$/, { timeout: 20000 });
+  await expect(page.getByLabel("Email address")).toBeVisible();
+});
+
+test("mobile navigation keeps focus and history when a screen loads late", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const delay = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  await page.route(/\/Goals-[^/]+\.js$/, async route => {
+    await delay;
+    await route.continue();
+  });
+  await signIn(page, 1, "/app/explore");
+  await page.goto("/app/explore?q=graduate");
+  const tabs = page.getByRole("navigation", { name: "Main tabs" });
+  const goals = tabs.getByRole("button", { name: "Goals" });
+  await expect(page.locator(".search-field input")).toHaveValue("graduate");
+  try {
+    await goals.click();
+    await expect(goals).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("main")).toBeFocused();
+    await tabs.getByRole("button", { name: "Tracker" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Opportunity tracker" })
+    ).toBeVisible();
+  } finally {
+    release();
+  }
+  await page.goBack();
+  await expect(page.getByLabel("Goal title")).toBeVisible();
+  await expect(goals).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page.locator(".search-field input")).toHaveValue("graduate");
+  await expect(page).toHaveURL(/\/app\/explore\?q=graduate$/);
+  await page.goForward();
+  await expect(page.getByLabel("Goal title")).toBeVisible();
+});
+
+test("Express serves published details and rejects unavailable pages", async ({
+  request,
+}) => {
+  const page = await request.get("/app/guides");
+  expect(page.status()).toBe(200);
+  expect(await page.text()).toContain("<h1>Work experience guides</h1>");
+  expect((await request.get("/app/explore?page=2")).status()).toBe(200);
+  expect((await request.get("/app/absent")).status()).toBe(404);
+  const path = "/app/opening/" + listing;
+  expect((await request.get(path)).status()).toBe(200);
+  expect(
+    (
+      await request.get("/app/opening/00000000-0000-4000-8000-000000000000")
+    ).status()
+  ).toBe(404);
+  await sql`UPDATE opportunities SET is_published=false WHERE id=${listing}`;
+  try {
+    const response = await request.get(path);
+    expect(response.status()).toBe(404);
+    expect(await response.text()).not.toContain(title);
+  } finally {
+    await sql`UPDATE opportunities SET is_published=true WHERE id=${listing}`;
+  }
+});
+
 test("guests can browse public screens without requesting private data", async ({
   page,
 }) => {

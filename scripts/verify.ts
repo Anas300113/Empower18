@@ -2,6 +2,7 @@ import { relative } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { disposableUrl } from "../server/_tests/helpers/disposable-url";
+import { publicPages } from "../shared/pages";
 
 const url = disposableUrl(process.env.TEST_DATABASE_URL);
 for (const name of ["DATABASE_URL", "MIGRATION_DATABASE_URL"]) {
@@ -74,6 +75,20 @@ for (const file of execFileSync(
 env.NITRO_PRESET = "vercel";
 run("build:static");
 const deployed = ".vercel/output/static/";
+for (const { file, title } of Object.values(publicPages)) {
+  const html = readFileSync(deployed + file, "utf8");
+  if (!html.includes(`<title>${title}</title>`) || !html.includes("<h1")) {
+    throw new Error(`Vercel output is missing pre-rendered content in ${file}`);
+  }
+}
+const routing = JSON.parse(readFileSync(".vercel/output/config.json", "utf8"));
+if (
+  routing.routes.some(
+    (route: { dest?: string }) => route.dest === "/index.html"
+  )
+) {
+  throw new Error("A landing page rewrite could mask real 404 responses");
+}
 const logo = "empower18-bear-logo.png";
 if (
   !readFileSync(deployed + logo).equals(readFileSync("client/public/" + logo))
