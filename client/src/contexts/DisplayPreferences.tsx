@@ -55,6 +55,8 @@ function useSettings() {
   const query = useQuery({
     queryKey,
     enabled: !loading,
+    // Refocusing the tab must not overwrite a guest's in-memory choices.
+    staleTime: owner ? 0 : Infinity,
     retry: false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
@@ -92,7 +94,11 @@ function useSettings() {
     }) => {
       if (account)
         return client.profile.updateDisplayPreference.mutate({ key, value });
-      localStorage.setItem(keys[key], String(value));
+      try {
+        localStorage.setItem(keys[key], String(value));
+      } catch {
+        console.warn("Guest display preferences are available in memory only.");
+      }
       return { ...(query.data ?? defaults), [key]: value };
     },
     onSuccess: (saved, { account }) => {
