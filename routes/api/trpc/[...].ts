@@ -1,6 +1,7 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
-import { defineHandler } from "h3";
+import { guestSearchResponseMeta } from "../../../server/_core/guestSearch";
+import { defineHandler, getRequestIP } from "h3";
 import { createContext } from "../../../server/_core/context";
 import { appRouter } from "../../../server/routers";
 
@@ -9,9 +10,11 @@ export default defineHandler(event =>
     endpoint: "/api/trpc",
     req: event.req,
     router: appRouter,
+    responseMeta: guestSearchResponseMeta,
     createContext: async ({ req, resHeaders }) => {
       resHeaders.set("Cache-Control", "no-store");
       const expressRequest = {
+        ip: (process.env.VERCEL === "1" && req.headers.get("x-vercel-forwarded-for")) || getRequestIP(event) || "unknown",
         headers: Object.fromEntries(req.headers.entries()),
       } as unknown as CreateExpressContextOptions["req"];
       const expressResponse = {
