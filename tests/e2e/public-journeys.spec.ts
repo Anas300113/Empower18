@@ -1,6 +1,82 @@
 import { expect, test } from "@playwright/test";
 import { getViolations, injectAxe } from "axe-playwright";
 
+test("employer intake stays closed without configured verification", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", req => {
+    if (req.url().includes("challenges.cloudflare.com"))
+      requests.push(req.url());
+  });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Submit an opportunity" }).click();
+  await expect(
+    page.getByText("Employer submissions are currently unavailable.")
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send for review" })
+  ).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test("employer must confirm permission before sending a checked form", async ({
+  page,
+}) => {
+  await page.route("https://challenges.cloudflare.com/**", route =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: 'window.turnstile={render:(node,options)=>{options.callback("test");return "id"},remove:()=>{}}',
+    })
+  );
+  await page.route("**/api/trpc/*intake.config*", async route => {
+    const response = await route.fetch();
+    const results = await response.json();
+    const calls = new URL(route.request().url()).pathname
+      .split("/")
+      .pop()!
+      .split(",");
+    results[calls.indexOf("intake.config")] = {
+      result: { data: { json: { siteKey: "test" } } },
+    };
+    await route.fulfill({ response, json: results });
+  });
+  await page.route("**/api/trpc/intake.submit*", route =>
+    route.fulfill({
+      json: [{ result: { data: { json: { received: true } } } }],
+    })
+  );
+  await page.goto("/submit-opportunity");
+  for (const [label, value] of Object.entries({
+    "Employer name": "Test",
+    "Business email": "private@example.test",
+    "Job title": "Test",
+    Description: "Browser test",
+    "UK location": "York",
+    "Minimum age": "16",
+    "Maximum age": "18",
+    "Application deadline": new Date(Date.now() + 86400000)
+      .toISOString()
+      .slice(0, 16),
+    "Original listing URL": "https://jobs.example.test/test",
+    "Application URL": "https://apply.example.test/test",
+  })) {
+    await page.getByLabel(label).fill(value);
+  }
+  const send = page.getByRole("button", { name: "Send for review" });
+  await send.click();
+  const permission = page.getByLabel(/I have permission/);
+  await expect(permission).toBeFocused();
+  await permission.press("Space");
+  const sent = page.waitForRequest("**/api/trpc/intake.submit*");
+  await send.click();
+  expect((await sent).postDataJSON()["0"].json).toMatchObject({
+    permissionConfirmed: true,
+    listing: { minAge: 16, maxAge: 18 },
+  });
+  await expect(page.getByText(/Received for review/)).toBeVisible();
+});
+
 test.describe("public student journeys", () => {
   test("monitoring stays dormant until enabled and only sends an error category", async ({
     page,

@@ -14,6 +14,8 @@ import { useAuth } from "./_core/hooks/useAuth";
 import { safeInternalPath } from "@shared/redirects";
 import Empower18 from "./pages/Empower18";
 
+const ListingSubmission = lazy(() => import("@/pages/ListingSubmission"));
+const AdminIntake = lazy(() => import("@/pages/AdminIntake"));
 const Admin = lazy(() =>
   import("@/pages/Admin").then(module => ({ default: module.Admin }))
 );
@@ -131,6 +133,12 @@ function Router() {
         <Route path="/admin">
           <AdminGate>
             <Admin />
+          </AdminGate>
+        </Route>
+        <Route path="/submit-opportunity" component={ListingSubmission} />
+        <Route path="/admin/intake">
+          <AdminGate>
+            <AdminIntake />
           </AdminGate>
         </Route>
         <Route path="/admin/diagnostics">

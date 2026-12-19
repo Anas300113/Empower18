@@ -125,6 +125,69 @@ async function download(page: Page) {
   return JSON.parse(content);
 }
 
+test("admin intake previews a partner CSV before writing an unpublished listing @private-data", async ({
+  page,
+}) => {
+  const source = randomUUID();
+  const future = new Date(Date.now() + 86400000).toISOString();
+  await sql`INSERT INTO opportunity_sources(id,name,type,is_active,reliability_status,rights_holder_name,permission_evidence_reference,permission_granted_at,republishing_permission_evidence,approved_domains,approved_recruitment_provider_domains) VALUES (${source},${source},'manual',true,'healthy','Test','ref',now(),'test permission',ARRAY['jobs.example.test'],ARRAY['apply.example.test'])`;
+  try {
+    await signIn(page, 2, "/admin");
+    await page.getByRole("link", { name: "Listing intake" }).click();
+    await page.getByLabel("Permitted source").selectOption(source);
+    await page
+      .getByLabel("Verification evidence")
+      .fill("Disposable browser verification evidence");
+    await page.getByLabel("Next review").fill(future.slice(0, 16));
+    const csv =
+      "reference,employer,title,description,type,location,minAge,maxAge,deadline,canonicalUrl,applicationUrl\n" +
+      [
+        source,
+        "Test",
+        source,
+        "Browser test",
+        "internship",
+        "York",
+        16,
+        18,
+        future,
+        "https://jobs.example.test/" + source,
+        "https://apply.example.test/" + source,
+      ].join(",");
+    await page.getByLabel("Partner file").setInputFiles({
+      name: "test.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+    const check = page.getByLabel(/I verified each/);
+    await check.focus();
+    await check.press("Space");
+    await page.getByRole("button", { name: "Run dry run" }).click();
+    await expect(page.getByText(/Dry run passed/)).toBeVisible();
+    expect(
+      await sql`SELECT id FROM opportunities WHERE source_id=${source}`
+    ).toHaveLength(0);
+    await page.getByRole("button", { name: "Import verified rows" }).click();
+    await expect(
+      page.getByText(/1 imported for publication review/)
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("article")
+        .filter({ hasText: source })
+        .getByRole("button", { name: "Publish listing" })
+    ).toBeVisible();
+    expect(
+      await sql`SELECT is_published,status FROM opportunities WHERE source_id=${source}`
+    ).toEqual([{ is_published: false, status: "pending_review" }]);
+  } finally {
+    await sql`DELETE FROM admin_audit_logs WHERE target_id IN (SELECT id FROM opportunities WHERE source_id=${source})`;
+    await sql`DELETE FROM listing_submissions WHERE source_id=${source}`;
+    await sql`DELETE FROM opportunities WHERE source_id=${source}`;
+    await sql`DELETE FROM opportunity_sources WHERE id=${source}`;
+  }
+});
+
 test("guest navigation to private tracking requires sign-in", async ({
   page,
 }) => {
