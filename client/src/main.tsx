@@ -1,4 +1,6 @@
 import { trpc } from "@/lib/trpc";
+import { setErrorReporting } from "@/lib/errorReporting";
+import { reportingHeader } from "@shared/monitoring";
 import { UNAUTHED_ERR_MSG } from '@shared/const';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
@@ -48,11 +50,13 @@ const trpcClient = trpc.createClient({
         const accessToken = await getAccessToken();
         return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
       },
-      fetch(input, init) {
-        return globalThis.fetch(input, {
+      async fetch(input, init) {
+        const response = await globalThis.fetch(input, {
           ...(init ?? {}),
           credentials: "include",
         });
+        setErrorReporting(response.headers.get(reportingHeader) === "1");
+        return response;
       },
     }),
   ],

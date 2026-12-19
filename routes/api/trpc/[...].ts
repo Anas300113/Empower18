@@ -4,6 +4,8 @@ import { guestSearchResponseMeta } from "../../../server/_core/guestSearch";
 import { defineHandler, getRequestIP } from "h3";
 import { createContext } from "../../../server/_core/context";
 import { appRouter } from "../../../server/routers";
+import { monitor } from "../../../server/_core/monitoring";
+import { reportingHeader } from "../../../shared/monitoring";
 
 export default defineHandler(event =>
   fetchRequestHandler({
@@ -11,8 +13,13 @@ export default defineHandler(event =>
     req: event.req,
     router: appRouter,
     responseMeta: guestSearchResponseMeta,
+    onError: ({ error }) => {
+      const report = monitor?.procedure(error.code);
+      if (report) event.waitUntil(report);
+    },
     createContext: async ({ req, resHeaders }) => {
       resHeaders.set("Cache-Control", "no-store");
+      if (monitor) resHeaders.set(reportingHeader, "1");
       const expressRequest = {
         ip: (process.env.VERCEL === "1" && req.headers.get("x-vercel-forwarded-for")) || getRequestIP(event) || "unknown",
         headers: Object.fromEntries(req.headers.entries()),

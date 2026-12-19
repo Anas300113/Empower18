@@ -217,6 +217,7 @@ const plugins = [
   nitro({
     rootDir: PROJECT_ROOT,
     serverDir: "./",
+    plugins: [path.resolve(PROJECT_ROOT, "server/_core/monitoringPlugin.ts")],
     virtual: { "virtual:page-html": () => "export default " + JSON.stringify(pages) },
     vercel: {
       config: {
