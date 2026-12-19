@@ -1053,6 +1053,63 @@ export async function suppressOpportunityForTakedown(
   });
 }
 
+export function requirePublicationSource(
+  before: Pick<Opportunity, "countryCode" | "isRemoteEligible" | "district" | "sourceId">
+) {
+  if (
+    !hasUkLocationOrRemoteEligibility(
+      before.countryCode,
+      before.isRemoteEligible,
+      before.district
+    )
+  ) {
+    throw new PublicationValidationError(
+      "Cannot publish without a valid UK location or remote eligibility"
+    );
+  }
+  if (!before.sourceId) {
+    throw new PublicationValidationError(
+      "Cannot publish without an active source record"
+    );
+  }
+  return before.sourceId;
+}
+
+export function requirePublicationEvidence(
+  before: Pick<Opportunity,
+    "canonicalUrl" | "verificationEvidence" | "verifiedBy" | "verifiedAt" |
+    "nextReviewAt" | "minAge" | "maxAge" | "classificationNeedsReview" |
+    "applicationDeadlineAt" | "expiresAt">,
+  source: Pick<OpportunitySource, "isActive" | "reliabilityStatus"> | undefined
+) {
+  if (!source?.isActive || source.reliabilityStatus !== "healthy") {
+    throw new PublicationValidationError(
+      "Cannot publish unless the source is active and healthy"
+    );
+  }
+  if (
+    !before.canonicalUrl ||
+    !before.verificationEvidence ||
+    before.verificationEvidence.trim().length < 20 ||
+    !before.verifiedBy ||
+    !before.verifiedAt ||
+    !before.nextReviewAt ||
+    before.nextReviewAt <= new Date() ||
+    before.minAge == null ||
+    before.maxAge == null ||
+    before.minAge > before.maxAge ||
+    before.classificationNeedsReview ||
+    (before.applicationDeadlineAt &&
+      before.applicationDeadlineAt <= new Date()) ||
+    (before.expiresAt && before.expiresAt <= new Date()) ||
+    (!before.applicationDeadlineAt && !before.expiresAt)
+  ) {
+    throw new PublicationValidationError(
+      "Cannot publish without required verification, review and expiry information"
+    );
+  }
+}
+
 export async function transitionOpportunity(
   actorUserId: string,
   id: string,
@@ -1073,53 +1130,13 @@ export async function transitionOpportunity(
         `Invalid opportunity transition: ${before.status} -> ${to}`
       );
     if (to === "published") {
-      if (
-        !hasUkLocationOrRemoteEligibility(
-          before.countryCode,
-          before.isRemoteEligible,
-          before.district
-        )
-      ) {
-        throw new PublicationValidationError(
-          "Cannot publish without a valid UK location or remote eligibility"
-        );
-      }
-      if (!before.sourceId) {
-        throw new PublicationValidationError(
-          "Cannot publish without an active source record"
-        );
-      }
+      const sourceId = requirePublicationSource(before);
       const [source] = await tx
         .select()
         .from(opportunitySources)
-        .where(eq(opportunitySources.id, before.sourceId))
+        .where(eq(opportunitySources.id, sourceId))
         .for("update");
-      if (!source?.isActive || source.reliabilityStatus !== "healthy") {
-        throw new PublicationValidationError(
-          "Cannot publish unless the source is active and healthy"
-        );
-      }
-      if (
-        !before.canonicalUrl ||
-        !before.verificationEvidence ||
-        before.verificationEvidence.trim().length < 20 ||
-        !before.verifiedBy ||
-        !before.verifiedAt ||
-        !before.nextReviewAt ||
-        before.nextReviewAt <= new Date() ||
-        before.minAge == null ||
-        before.maxAge == null ||
-        before.minAge > before.maxAge ||
-        before.classificationNeedsReview ||
-        (before.applicationDeadlineAt &&
-          before.applicationDeadlineAt <= new Date()) ||
-        (before.expiresAt && before.expiresAt <= new Date()) ||
-        (!before.applicationDeadlineAt && !before.expiresAt)
-      ) {
-        throw new PublicationValidationError(
-          "Cannot publish without required verification, review and expiry information"
-        );
-      }
+      requirePublicationEvidence(before, source);
     }
     const [updated] = await tx
       .update(opportunities)

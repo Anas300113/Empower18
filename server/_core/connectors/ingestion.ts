@@ -1,3 +1,4 @@
+import { normaliseDomain, hostMatchesDomain } from "../approvedDomain";
 import { and, desc, eq, gt, inArray, notInArray } from "drizzle-orm";
 import {
   opportunities,
@@ -178,23 +179,6 @@ function parseHttpsUrl(value: string | null | undefined) {
   } catch {
     return null;
   }
-}
-
-function normaliseDomain(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/^\.+|\.+$/g, "");
-}
-
-function hostMatchesDomain(host: string, domain: string) {
-  const normalisedHost = normaliseDomain(host);
-  const normalisedDomain = normaliseDomain(domain);
-  return (
-    Boolean(normalisedDomain) &&
-    (normalisedHost === normalisedDomain ||
-      normalisedHost.endsWith(`.${normalisedDomain}`))
-  );
 }
 
 function levenshteinDistance(left: string, right: string) {
