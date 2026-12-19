@@ -15,7 +15,7 @@ A route or button is complete only when its data, access controls, tests and gov
 
 - [ ] Confirm migration 0030 before releasing #20. Check preference import, account isolation and export on an authorised preview.
 - [ ] Add tracker notes and dates, authenticated calendar export and season statistics using the existing ownership model.
-- [ ] Add UCAS preparation, cover-letter drafting, practice drills and interview preparation only with approved scope, data contracts, safeguards and regression tests.
+- [ ] Add cover-letter drafting, practice drills and interview preparation only with approved scope, data contracts, safeguards and regression tests.
 - [ ] Add action-based streaks only after the organisation approves the measurement definition and student-facing privacy language.
 - [ ] Replace any remaining static career content with source-backed profiles, route comparisons and private pathway plans.
 - [ ] Add verified learning resources and progress tracking, plus a support directory with official links, eligibility and review dates.
@@ -46,7 +46,8 @@ A route or button is complete only when its data, access controls, tests and gov
 - [x] Verify both Nitro asset outputs and run disposable PostgreSQL and browser journeys in CI.
 - [x] Test authenticated application-data downloads and cross-account isolation using local identities.
 - [x] Four-step authenticated onboarding, live catalogue pagination and URL-backed Explore filters.
-- [x] Removed the unreachable seven-step onboarding and unsupported letter/UCAS placeholder screens; those URLs now show not-found UI.
+- [x] Removed the unreachable seven-step onboarding and placeholder screens. The unsupported letter route still shows the not-found view.
+- [x] Add three private UCAS drafts with autosave, question guidance, character limits, copy and print. See the [deployment prerequisites](README.md#ucas-personal-statements).
 - [x] Landing route tiles now use supported route/type filters; graduate roles use a real search plus employment-route filter.
 - [x] One `AuthProvider` owns the session. Regression tests cover late auth events and logout.
 - [x] Removed the orphaned Workopia snapshot from the current source tree. Historical public Git objects were not rewritten, and written permission remains unconfirmed.

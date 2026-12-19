@@ -1,0 +1,151 @@
+.statement-page {
+  color: var(--navy);
+  max-width: 68rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.statement-page .page-heading h1 {
+  font-size: clamp(2rem, 4vw, 3.5rem);
+}
+.statement-library,
+.statement-controls,
+.statement-question,
+.statement-progress {
+  min-width: 0;
+  background: var(--panel);
+  border-radius: 22px;
+  padding: clamp(16px, 3vw, 26px);
+}
+.statement-library h2,
+.statement-question h2 {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  margin: 6px 0 12px;
+}
+.statement-library ul {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.statement-library li,
+.statement-library form,
+.statement-controls,
+.statement-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.statement-library li {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+}
+.statement-library form {
+  align-items: flex-end;
+}
+.statement-library label,
+.statement-controls label {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.statement-page :is(input, textarea) {
+  display: block;
+  background: var(--surface);
+  color: var(--navy);
+  padding: 12px;
+  margin-top: 6px;
+  border: 1px solid var(--text-secondary);
+  border-radius: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  font: inherit;
+  font-weight: 400;
+}
+.statement-page textarea {
+  resize: vertical;
+  line-height: 1.6;
+  margin: 12px 0 6px;
+}
+.statement-page .button {
+  min-height: 46px;
+  padding: 8px 16px;
+  font-size: 0.95rem;
+  max-width: 100%;
+  white-space: normal;
+}
+.statement-edit {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.statement-progress {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.statement-progress strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+.statement-progress .over-limit {
+  color: #a51b2c;
+}
+.statement-page p {
+  line-height: 1.55;
+  margin: 8px 0 12px;
+}
+.statement-page p:empty {
+  margin: 0;
+}
+.statement-question > span {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+.statement-question summary {
+  cursor: pointer;
+  padding-block: 10px;
+  font-weight: 600;
+}
+.statement-question a {
+  color: inherit;
+  text-decoration: underline;
+}
+.statement-print {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .statement-edit {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+  }
+  .statement-progress {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    position: sticky;
+    top: 24px;
+  }
+  .statement-question,
+  .statement-controls,
+  .statement-edit > [role="alert"] {
+    grid-column: 1;
+  }
+}
+@media print {
+  .statement-page > :not(.statement-print) {
+    display: none !important;
+  }
+  .statement-print {
+    display: block;
+    color: black;
+    background: white;
+  }
+  .statement-print h2 {
+    break-after: avoid;
+    font-size: 14pt;
+  }
+  .statement-print p {
+    white-space: pre-wrap;
+  }
+}

@@ -46,7 +46,15 @@ The build pre-renders landing, Explore and Guides with route metadata. Live list
 
 Migration `0030` adds owner-only display preferences. Guests use browser storage. After sign-in, existing account settings win over browser values. The app clears the two browser keys after confirming persistence. Account exports include `displayPreferences`.
 
-Account export exists. Account deletion is [design only](docs/ACCOUNT-DELETION-DESIGN.md). Calendar export, season statistics, the UCAS/cover-letter tools, practice drills and interview preparation remain unimplemented.
+Account export exists. Account deletion is [design only](docs/ACCOUNT-DELETION-DESIGN.md). Season statistics, cover-letter tools, practice drills and interview preparation remain unimplemented.
+
+### UCAS personal statements
+
+From **Build**, choose **UCAS personal statement** (`/app/ucas`). Students can keep three named, private drafts. The editor autosaves incomplete and over-limit work. Wait for **Saved** before leaving. If a save fails, keep the tab open and choose **Try again**. If another tab has saved a newer version, preserve any unsaved edits before reloading. The app never submits answers to UCAS.
+
+The [UCAS guidance](https://www.ucas.com/applying/applying-to-university/writing-your-personal-statement/the-new-personal-statement-for-2026-entry) sets a minimum of 350 characters per answer and 4,000 across the three answers, including spaces. The editor counts line breaks and excludes the draft title and prompts. Copy and print unlock when the answers fit. Paste each answer into its own UCAS field and check the final counts there.
+
+The deployment owner must review and apply [0032](drizzle/migrations/0032_ucas_drafts.sql) after tracker migration 0031 before deploying this version. Both the editor and the private account export (`ucasDrafts`) read the new table. Check owner isolation with two disposable accounts. If rolling back the application, retain the table and saved drafts.
 
 The package manifest declares MIT, but the repository has no `LICENSE` file. The repository owner must confirm licensing intent before a legal license file or alternative package setting is chosen. Branch protection, required checks, production monitoring and hosting settings are external account configuration and have not been changed or verified by this repository work.
 

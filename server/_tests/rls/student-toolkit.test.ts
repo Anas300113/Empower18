@@ -106,6 +106,23 @@ async function withUser(subject: Subject, run: (tx: postgres.TransactionSql, ids
 }
 
 describeWithDatabase("RLS — student toolkit ownership and publication", () => {
+  it("isolates UCAS reads, edits and deletes, even in the same draft slot", async () => {
+    await withUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO ucas_drafts (user_id,slot,title) VALUES (${ids.studentA},1,'Private')`;
+      expect(await tx`SELECT title FROM ucas_drafts`).toMatchObject([{ title: "Private" }]);
+      await tx`SELECT set_config('request.jwt.claims', ${JSON.stringify({sub:ids.studentB,role:"authenticated"})}, true)`;
+      expect(await tx`SELECT title FROM ucas_drafts`).toHaveLength(0);
+      expect(await tx`UPDATE ucas_drafts SET title='Edited' RETURNING id`).toHaveLength(0);
+      expect(await tx`DELETE FROM ucas_drafts RETURNING id`).toHaveLength(0);
+    });
+  });
+
+  it("rejects a UCAS draft created for another student", async () => {
+    await expect(withUser("studentA", async (tx, ids) => {
+      await tx`INSERT INTO ucas_drafts (user_id,slot,title) VALUES (${ids.studentB},1,'Foreign')`;
+    })).rejects.toMatchObject({code:"42501"});
+  });
+
   it("isolates CV and pathway records between students", async () => {
     await withUser("studentA", async (tx, ids) => {
       expect((await tx`SELECT id FROM public.cv_documents`).map(row => row.id)).toEqual([ids.cvA]);

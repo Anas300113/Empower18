@@ -755,6 +755,22 @@ export const cvDocuments = pgTable(
 export type CvDocument = typeof cvDocuments.$inferSelect;
 export type InsertCvDocument = typeof cvDocuments.$inferInsert;
 
+export const ucasDrafts = pgTable(
+  "ucas_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+    slot: integer("slot").notNull(),
+    title: varchar("title", { length: 80 }).notNull(),
+    motivation: text("motivation").notNull().default(""),
+    studies: text("studies").notNull().default(""),
+    experience: text("experience").notNull().default(""),
+    revision: integer("revision").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  t => [uniqueIndex("ucas_owner_slot").on(t.userId, t.slot)]
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Curated career, learning and support resources — source-backed content
 // ─────────────────────────────────────────────────────────────────────────────

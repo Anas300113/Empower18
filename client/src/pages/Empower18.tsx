@@ -32,6 +32,7 @@ const GuidesScreen = lazy(() => import("./workspace/Guides"));
 const MentorsScreen = lazy(() => import("./workspace/Mentors"));
 
 const CvBuilderWorkspace = lazy(() => import("@/pages/CvBuilder"));
+const UcasBuilder = lazy(() => import("@/pages/workspace/UcasBuilder"));
 
 function CaseloadScreen() {
   return (
@@ -152,7 +153,7 @@ function WorkspacePage({
     const current = savedIds.includes(id);
     (current ? unsave : save).mutate({ opportunityId: id });
   };
-  let title = section.replace(/-/g, " ");
+  let title = section === "ucas" ? "UCAS" : section.replace(/-/g, " ");
   title = title.charAt(0).toUpperCase() + title.slice(1);
   const header =
     section === "home" ? null : (
@@ -187,7 +188,20 @@ function WorkspacePage({
     content = <PathwaysScreen navigate={navigate} />;
   else if (section === "tracker")
     content = <TrackerScreen navigate={navigate} />;
-  else if (section === "cv") content = <CvBuilderWorkspace />;
+  else if (section === "cv")
+    content = (
+      <>
+        <button
+          type="button"
+          className="filter-chip"
+          onClick={() => navigate("/app/ucas")}
+        >
+          UCAS personal statement
+        </button>
+        <CvBuilderWorkspace />
+      </>
+    );
+  else if (section === "ucas") content = <UcasBuilder />;
   else if (section === "guides") content = <GuidesScreen navigate={navigate} />;
   else if (section === "mentors") content = <MentorsScreen />;
   else if (section === "goals") content = <GoalsScreen navigate={navigate} />;
@@ -288,13 +302,14 @@ export default function Empower18() {
   const section = isKnownPage(path.replace(/\/$/, ""))
     ? parts[1] || "home"
     : "not-found";
+  const active = section === "ucas" ? "cv" : section;
   return (
     <div className="app-shell">
-      <Sidebar active={section} navigate={navigate} />
+      <Sidebar active={active} navigate={navigate} />
       <div className="app-main">
         <Dashboard section={section} />
       </div>
-      <MobileTabs active={section} navigate={navigate} />
+      <MobileTabs active={active} navigate={navigate} />
     </div>
   );
 }
