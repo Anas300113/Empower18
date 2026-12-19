@@ -11,6 +11,8 @@ const guest = appRouter.createCaller(makeContext(null));
 const allowed = [
   "auth.logout",
   "auth.me",
+  "intake.config",
+  "intake.submit",
   "opportunities.filters",
   "opportunities.getById",
   "opportunities.list",

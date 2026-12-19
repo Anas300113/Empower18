@@ -5,6 +5,7 @@ import { publicProcedure, router } from "./_core/trpc";
 import { profileRouter } from "./routers/profile";
 import { opportunitiesRouter } from "./routers/opportunities";
 import { adminRouter } from "./routers/admin";
+import { intakeRouter } from "./routers/intake";
 import { applicationsRouter } from "./routers/applications";
 import { cvRouter } from "./routers/cv";
 import { ucasRouter } from "./routers/ucas";
@@ -38,6 +39,7 @@ export const appRouter = router({
   notifications: notificationsRouter,
   mentoring: mentoringRouter,
   admin: adminRouter,
+  intake: intakeRouter,
 });
 
 export type AppRouter = typeof appRouter;

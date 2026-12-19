@@ -20,6 +20,9 @@ const env: NodeJS.ProcessEnv = {
   VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e",
   E18_VERIFY_BUILD: "1",
   SENTRY_DSN: "",
+  TURNSTILE_SITE_KEY: "",
+  TURNSTILE_SECRET_KEY: "",
+  TURNSTILE_HOSTNAME: "",
 };
 
 function run(...args: string[]) {

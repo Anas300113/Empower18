@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import compression from "compression";
 import helmet from "helmet";
+import { intakeSiteKey } from "./turnstile";
 import { randomUUID } from "crypto";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -34,11 +35,13 @@ async function startServer() {
     res.setHeader("X-Request-ID", requestId);
     next();
   });
-  app.use(helmet({
+  const challengeOrigin = "https://challenges.cloudflare.com";
+  const securityHeaders = (challenge: boolean) => helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'", ...(process.env.NODE_ENV === "development" ? ["'unsafe-eval'"] : [])],
+        scriptSrc: ["'self'", "'unsafe-inline'", ...(challenge ? [challengeOrigin] : []), ...(process.env.NODE_ENV === "development" ? ["'unsafe-eval'"] : [])],
+        ...(challenge ? { frameSrc: ["'self'", challengeOrigin] } : {}),
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "https:"],
         connectSrc: [
@@ -49,7 +52,12 @@ async function startServer() {
         frameAncestors: ["'none'"],
       },
     },
-  }));
+  });
+  const standard = securityHeaders(false);
+  const employer = securityHeaders(true);
+  app.use((req, res, next) =>
+    (intakeSiteKey() && /^\/submit-opportunity\/?$/.test(req.path) ? employer : standard)(req, res, next)
+  );
   app.use(compression());
   if (monitor) {
     app.post("/api/monitoring", async (req, res) => {

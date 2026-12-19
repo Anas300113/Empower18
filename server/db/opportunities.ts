@@ -23,6 +23,7 @@ import {
   opportunityVerificationHistory,
   opportunityOrganisations,
   opportunitySources,
+  listingSubmissions,
   organisations,
   savedOpportunities,
   type InsertOpportunity,
@@ -33,6 +34,7 @@ import {
   type Organisation,
 } from "../../drizzle/schema";
 import { getDb } from "./index";
+import { permittedLinks } from "../_core/intakeSource";
 import { validateConnectorSourceConfig } from "../_core/connectors/registry";
 import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { isRealOnboardingDistrict } from "@shared/onboarding";
@@ -1123,7 +1125,8 @@ export async function transitionOpportunity(
       .select()
       .from(opportunities)
       .where(eq(opportunities.id, id))
-      .limit(1);
+      .limit(1)
+      .for("update");
     if (!before) throw new Error("Opportunity not found");
     if (!canTransitionOpportunity(before.status, to))
       throw new Error(
@@ -1137,6 +1140,13 @@ export async function transitionOpportunity(
         .where(eq(opportunitySources.id, sourceId))
         .for("update");
       requirePublicationEvidence(before, source);
+      const [submission] = await tx.select().from(listingSubmissions)
+        .where(eq(listingSubmissions.opportunityId, id)).for("update");
+      if (submission && (submission.status !== "verified" || !submission.permissionConfirmed ||
+          submission.sourceId !== sourceId || before.takedownSuppressedAt ||
+          !permittedLinks(source, before.canonicalUrl, before.externalApplicationUrl))) {
+        throw new PublicationValidationError("Recheck listing permission and approved domains before publishing.");
+      }
     }
     const [updated] = await tx
       .update(opportunities)
