@@ -10,6 +10,7 @@ import {
   upsertStudentProfile,
 } from "../db/profile";
 import { updateApplicationStage } from "../db/applications";
+import { createDraft, deleteDraft, listDrafts, saveDraft } from "../db/ucas";
 import { deleteTrackerDate, listTrackerDates, saveTrackerDate } from "../db/tracker-dates";
 import { disposableUrl } from "./helpers/disposable-url";
 
@@ -109,6 +110,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         await saveTrackerDate(user, {...input, day, clock:null});
       const rows = await listTrackerDates(user, "upcoming");
       expect(rows.map(row => row.day)).toEqual(["2099-02-01","2099-02-02","2099-02-03","2099-02-04","2099-02-05"]);
+    });
+
+    it("caps concurrent UCAS creation, rejects stale edits and isolates owners", async () => {
+      const created = await Promise.all(Array.from({length: 5}, (_, i) =>
+        createDraft(user, "Draft " + i)));
+      expect(created.filter(Boolean)).toHaveLength(3);
+      const drafts = await listDrafts(user);
+      expect(drafts.map(row => row.slot)).toEqual([1, 2, 3]);
+      const {id, revision} = drafts[0];
+      const content = {title:"Physics", motivation:"First edit", studies:"", experience:""};
+      const other = randomUUID();
+      expect(await listDrafts(other)).toEqual([]);
+      expect(await saveDraft(other,id,revision,content)).toBeNull();
+      expect(await deleteDraft(other,id,revision)).toBeNull();
+      const writes = await Promise.all(["One", "Two"].map(motivation =>
+        saveDraft(user,id,revision,{...content,motivation})));
+      expect(writes.filter(Boolean)).toHaveLength(1);
+      expect(await deleteDraft(user,id,revision)).toBeNull();
+      const [latest] = await listDrafts(user);
+      expect(latest.motivation).toBe(writes.find(Boolean)?.motivation);
+      expect(await deleteDraft(user,id,latest.revision)).toEqual({id});
+      expect(await createDraft(user,"Replacement")).toMatchObject({slot:1,motivation:""});
     });
 
     it("keeps the first submission and every stage event under contention", async () => {
