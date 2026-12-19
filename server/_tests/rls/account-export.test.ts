@@ -28,6 +28,7 @@ const exportedUserIdTables = [
   "saved_opportunities",
   "student_applications",
   "cv_documents",
+  "ucas_drafts",
   "pathway_plans",
   "mentoring_requests",
   "display_preferences",
@@ -161,6 +162,12 @@ describeWithDatabase("account data export — disposable database", () => {
         (${idsB.event}, ${idsB.application}, 'interested', ${idsB.user}, 'B stage event')
     `;
     await sql`
+      INSERT INTO public.ucas_drafts (user_id, slot, title, motivation)
+      VALUES
+        (${idsA.user}, 1, 'First choice', 'A private statement'),
+        (${idsB.user}, 1, 'Second choice', 'B private statement')
+    `;
+    await sql`
       INSERT INTO public.cv_documents (id, user_id, title, content)
       VALUES
         (${idsA.cv}, ${idsA.user}, 'A CV', '{"marker":"A CV content"}'::jsonb),
@@ -244,6 +251,10 @@ describeWithDatabase("account data export — disposable database", () => {
     for (const id of expectedOwnerRecordIds) expect(serialized).toContain(id);
     for (const id of foreignRecordIds) expect(serialized).not.toContain(id);
     expect(serialized).toContain("A CV content");
+    expect(exported.ucasDrafts).toMatchObject([
+      { userId: idsA.user, motivation: "A private statement" },
+    ]);
+    expect(serialized).not.toContain("B private statement");
     expect(serialized).not.toContain("B CV content");
     expect(serialized).not.toContain("private/");
     expect(serialized).not.toContain("storagePath");

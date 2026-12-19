@@ -3,6 +3,7 @@ import {
   applicationEvents,
   applicationTasks,
   cvDocuments,
+  ucasDrafts,
   displayPreferences,
   mentoringRequests,
   notificationPreferences,
@@ -26,7 +27,7 @@ export async function getAccountDataExport(userId: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
 
-  const [profileRows, studentProfileRows, savedRows, applicationRows, cvRows,
+  const [profileRows, studentProfileRows, savedRows, applicationRows, cvRows, ucasRows,
     pathwayRows, mentoringRows, displayRows, preferenceRows, notificationRows, resumeRows] =
     await Promise.all([
       db.select().from(profiles).where(eq(profiles.userId, userId)),
@@ -47,6 +48,7 @@ export async function getAccountDataExport(userId: string) {
         .innerJoin(opportunities, eq(opportunities.id, studentApplications.opportunityId))
         .where(eq(studentApplications.userId, userId)),
       db.select().from(cvDocuments).where(eq(cvDocuments.userId, userId)),
+      db.select().from(ucasDrafts).where(eq(ucasDrafts.userId, userId)),
       db.select().from(pathwayPlans).where(eq(pathwayPlans.userId, userId)),
       db.select().from(mentoringRequests).where(eq(mentoringRequests.userId, userId)),
       db.select().from(displayPreferences).where(eq(displayPreferences.userId, userId)),
@@ -115,6 +117,7 @@ export async function getAccountDataExport(userId: string) {
       events: eventsByApplication.get(application.id) ?? [],
     })),
     cvDocuments: cvRows,
+    ucasDrafts: ucasRows,
     pathwayPlans: pathwayRows,
     mentoringRequests: mentoringRows,
     displayPreferences: displayRows,
