@@ -149,10 +149,19 @@ test.describe("public student journeys", () => {
     }
   });
 
-  test("unsupported letter and UCAS paths show not-found instead of placeholders", async ({
+  test("guests must sign in before opening UCAS drafts", async ({ page }) => {
+    expect((await page.goto("/app/ucas"))?.status()).toBe(200);
+    await expect(page).toHaveURL(/\/signin\?next=%2Fapp%2Fucas$/);
+    await expect(page.getByLabel("Email address")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Draft name" })).toHaveCount(
+      0
+    );
+  });
+
+  test("unsupported letter and nested UCAS paths show not-found", async ({
     page,
   }) => {
-    for (const path of ["/app/letter", "/app/ucas"]) {
+    for (const path of ["/app/letter", "/app/ucas/missing"]) {
       expect((await page.goto(path))?.status()).toBe(404);
       await expect(
         page.getByRole("heading", { name: "Page not found" })
