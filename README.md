@@ -60,6 +60,8 @@ The package manifest declares MIT, but the repository has no `LICENSE` file. The
 
 ## Documentation
 
+- [Error monitoring and catalogue alerts](docs/MONITORING.md) covers optional server-side Sentry configuration, privacy safeguards, uptime checks and empty-catalogue response.
+
 - [`docs/ENGINEERING-PLAN.md`](docs/ENGINEERING-PLAN.md): implementation evidence and remaining plan.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): system boundaries and data flows.
 - [`docs/SAFEGUARDING-AND-PRIVACY.md`](docs/SAFEGUARDING-AND-PRIVACY.md): technical safeguards and review questions.
