@@ -2,6 +2,63 @@ import { expect, test } from "@playwright/test";
 import { getViolations, injectAxe } from "axe-playwright";
 
 test.describe("public student journeys", () => {
+  test("monitoring stays dormant until enabled and only sends an error category", async ({
+    page,
+    request,
+    context,
+    baseURL,
+  }) => {
+    const disabled = await request.post("/api/monitoring", {
+      headers: { "X-E18-Error": "script", "sec-fetch-site": "same-origin" },
+    });
+    expect(disabled.status()).toBe(404);
+    const reports: string[] = [];
+    page.on("request", outgoing => {
+      if (outgoing.url().endsWith("/api/monitoring"))
+        reports.push(outgoing.url());
+    });
+    await context.addCookies([
+      { name: "sessionMarker", value: "private", url: baseURL! },
+    ]);
+    await page.goto("/app/explore?q=private");
+    await expect(page.getByLabel("Search openings")).toHaveValue("private");
+    const trigger = () =>
+      page.evaluate(() => {
+        window.dispatchEvent(
+          new ErrorEvent("error", {
+            message: "private@example.invalid",
+            filename: location.href,
+            error: new Error("private details"),
+          })
+        );
+      });
+    await trigger();
+    await page.route("**/api/trpc/**", async route => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), "X-E18-Reporting": "1" },
+      });
+    });
+    await page.reload();
+    await expect(page.getByLabel("Search openings")).toHaveValue("private");
+    await page.waitForLoadState("networkidle");
+    expect(reports).toHaveLength(0);
+    await page.unrouteAll({ behavior: "wait" });
+    const sent = page.waitForResponse("**/api/monitoring");
+    await trigger();
+    const report = (await sent).request();
+    expect(report.url()).toBe(baseURL + "/api/monitoring");
+    expect(report.method()).toBe("POST");
+    expect(report.postData()).toBeNull();
+    const headers = await report.allHeaders();
+    expect(headers["x-e18-error"]).toBe("script");
+    expect(headers["sec-fetch-site"]).toBe("same-origin");
+    for (const key of ["cookie", "authorization", "referer"])
+      expect(headers[key]).toBeUndefined();
+    expect(JSON.stringify(headers)).not.toContain("private");
+  });
+
   test("Nitro rejects anonymous calendar downloads", async ({ request }) => {
     const response = await request.get("/api/calendar.ics");
     expect(response.status()).toBe(401);

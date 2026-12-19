@@ -19,6 +19,7 @@ const env: NodeJS.ProcessEnv = {
   VITE_SUPABASE_URL: "http://127.0.0.1:4175",
   VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e",
   E18_VERIFY_BUILD: "1",
+  SENTRY_DSN: "",
 };
 
 function run(...args: string[]) {
