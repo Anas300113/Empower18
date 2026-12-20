@@ -19,6 +19,12 @@ export const publicPages = {
   },
 } as const;
 
+export function publicRedirect(path: string, search: string) {
+  if (path === "/explore" || path === "/explore/") return "/app/explore" + search;
+  if (path === "/guides" || path === "/guides/") return "/app/guides" + search;
+  return null;
+}
+
 export function publicPage(path: string) {
   return Object.hasOwn(publicPages, path)
     ? publicPages[path as keyof typeof publicPages]

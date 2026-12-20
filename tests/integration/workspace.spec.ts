@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { checkPublicRedirects } from "../public-redirects";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, test, type Page } from "@playwright/test";
@@ -188,6 +189,10 @@ test("admin intake previews a partner CSV before writing an unpublished listing 
     await sql`DELETE FROM opportunities WHERE source_id=${source}`;
     await sql`DELETE FROM opportunity_sources WHERE id=${source}`;
   }
+});
+
+test("public aliases preserve queries on Express", async ({ request }) => {
+  await checkPublicRedirects(request);
 });
 
 test("guest navigation to private tracking requires sign-in", async ({

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { getViolations, injectAxe } from "axe-playwright";
+import { checkPublicRedirects } from "../public-redirects";
+
+test("public aliases preserve queries on Nitro", async ({ request }) => {
+  await checkPublicRedirects(request);
+});
 
 test("employer intake stays closed without configured verification", async ({
   page,
@@ -586,6 +591,42 @@ test.describe("public student journeys", () => {
     expect(robots).toContain("Disallow: /app/");
     expect(robots).toContain("Allow: /app/explore");
     expect(robots).toContain("Allow: /app/opening/");
+  });
+
+  test("mobile Guides with published content has no serious or critical axe violations", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/trpc/resources.list?*", async route => {
+      const guideResponse = {
+        result: {
+          data: {
+            json: [
+              {
+                id: "guide",
+                kind: "career",
+                title: "Planning your next step",
+                summary: "Read the course requirements.",
+                officialUrl: "https://example.test/guide",
+                reviewedAt: "2026-01-01T00:00:00Z",
+              },
+            ],
+          },
+        },
+      };
+      await route.fulfill({ json: [guideResponse] });
+    });
+    await page.goto("/app/guides");
+    await expect(
+      page.getByRole("heading", { name: "Planning your next step" })
+    ).toBeVisible();
+    await injectAxe(page);
+    const issues = await getViolations(page);
+    expect(
+      issues.filter(
+        ({ impact }) => impact === "critical" || impact === "serious"
+      )
+    ).toEqual([]);
   });
 
   test("Explore has no serious or critical axe violations", async ({
