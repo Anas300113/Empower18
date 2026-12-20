@@ -27,6 +27,8 @@ Database migrations are an operator-controlled step using `MIGRATION_DATABASE_UR
 
 ## Health and smoke checks
 
+Follow the [monitoring runbook](MONITORING.md) for the optional server-only `SENTRY_DSN`, the independent health and catalogue probes, and recovery checks. No browser CSP additions are required.
+
 `GET /api/health` returns HTTP 200 with `{"status":"ok"}` and `Cache-Control: no-store`. It is a process/route liveness response; it does not test PostgreSQL, Supabase Auth, opportunity sources, email delivery or end-user sign-in. No uptime provider or alert destination is configured by this repository.
 
 After a preview deployment, an operator should verify `/`, `/api/health`, `/api/platform/config.js`, `/api/trpc/auth.me`, a public `/app/explore` journey, and an authenticated profile/export journey with a test account. Confirm that no secret appears in the public configuration response and inspect route status/content. Check the [status matrix](RELEASE-15-21.md) including 404s and the read-only [RLS comparison](PRODUCTION-RLS-CHECK.md).

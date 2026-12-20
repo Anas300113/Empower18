@@ -177,6 +177,19 @@ test("mobile navigation keeps focus and history when a screen loads late", async
   await expect(page.getByLabel("Goal title")).toBeVisible();
 });
 
+test("monitor probes distinguish liveness from a published catalogue", async ({
+  request,
+}) => {
+  const live = await request.get("/api/health");
+  expect(live.status()).toBe(200);
+  expect(await live.json()).toEqual({ status: "ok" });
+  const response = await request.get("/api/trpc/opportunities.summary");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["x-e18-reporting"]).toBeUndefined();
+  expect((await response.json()).result.data.json.total).toBeGreaterThan(0);
+  expect((await request.post("/api/monitoring")).status()).toBe(404);
+});
+
 test("Express serves published details and rejects unavailable pages", async ({
   request,
 }) => {

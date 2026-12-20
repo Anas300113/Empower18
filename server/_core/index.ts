@@ -10,6 +10,8 @@ import { appRouter } from "../routers";
 import { guestSearchResponseMeta } from "./guestSearch";
 import { createContext } from "./context";
 import { calendarResponse } from "./calendar";
+import { monitor as configuredMonitor } from "./monitoring";
+import { categoryHeader, reportingHeader } from "../../shared/monitoring";
 import { registerMaintenanceRoutes } from "./maintenance";
 import { serveStatic, setupVite } from "./vite";
 import { ENV } from "./env";
@@ -20,6 +22,7 @@ import {
 } from "./security";
 
 async function startServer() {
+  const monitor = configuredMonitor;
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
@@ -48,6 +51,18 @@ async function startServer() {
     },
   }));
   app.use(compression());
+  if (monitor) {
+    app.post("/api/monitoring", async (req, res) => {
+      const status = await monitor.browser(req.get("sec-fetch-site"), req.get(categoryHeader), requestClientKey(req));
+      res.set("Cache-Control", "no-store").status(status).end();
+    });
+    app.use((req, res, next) => {
+      // Express strips a mounted router's prefix before the finish event.
+      const path = req.path;
+      res.once("finish", () => void monitor.http(res.statusCode, path));
+      next();
+    });
+  }
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
   const rateLimiter = createRequestRateLimiter({
@@ -55,6 +70,7 @@ async function startServer() {
     maxRequests: 120,
   });
   app.use("/api/trpc", (req, res, next) => {
+    if (monitor) res.setHeader(reportingHeader, "1");
     const result = rateLimiter.check(requestClientKey(req));
     res.setHeader("X-RateLimit-Remaining", String(result.remaining));
     if (!result.allowed)
@@ -85,6 +101,7 @@ async function startServer() {
       router: appRouter,
       createContext,
       responseMeta: guestSearchResponseMeta,
+      onError: ({ error }) => { void monitor?.procedure(error.code); },
     })
   );
   // development mode uses Vite, production mode uses static files

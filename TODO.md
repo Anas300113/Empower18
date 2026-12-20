@@ -24,7 +24,7 @@ A route or button is complete only when its data, access controls, tests and gov
 ## P1 — operational readiness
 
 - [ ] Review the [deletion design](docs/ACCOUNT-DELETION-DESIGN.md) with safeguarding and privacy owners. Deletion still requires separate implementation approval.
-- [ ] Add privacy-scrubbed error reporting, uptime alerts and zero-catalogue alerts after deployment ownership and recipients are approved.
+- [ ] Assign owners and recipients, then configure and rehearse the [private error relay and external uptime and catalogue checks](docs/MONITORING.md).
 - [ ] Add consent-based analytics only after purpose, retention, vendor, age-appropriate consent and safeguarding review are approved.
 - [ ] Verify the [public HTML and status matrix](docs/RELEASE-15-21.md) on the target host.
 - [ ] Check client IP handling and shared-network limits in the approved preview.
