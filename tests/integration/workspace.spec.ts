@@ -17,6 +17,7 @@ const users = [
   "retry",
   "dates",
   "ucas",
+  "intake-admin",
 ].map(name => ({
   id: randomUUID(),
   email: name + "-" + randomUUID() + "@example.test",
@@ -79,6 +80,7 @@ test.beforeAll(async () => {
     await sql`INSERT INTO auth.users (id,email) VALUES (${user.id},${user.email})`;
   }
   await sql`INSERT INTO user_roles(user_id,role) VALUES (${users[2].id},'admin')`;
+  await sql`INSERT INTO user_roles(user_id,role) VALUES (${users[7].id},'admin')`;
   await sql`INSERT INTO opportunity_sources(id,name,type,reliability_status,is_active)
     VALUES (${source},'Local test source','manual','healthy',true)`;
   await sql`INSERT INTO opportunities
@@ -132,7 +134,7 @@ test("admin intake previews a partner CSV before writing an unpublished listing 
   const future = new Date(Date.now() + 86400000).toISOString();
   await sql`INSERT INTO opportunity_sources(id,name,type,is_active,reliability_status,rights_holder_name,permission_evidence_reference,permission_granted_at,republishing_permission_evidence,approved_domains,approved_recruitment_provider_domains) VALUES (${source},${source},'manual',true,'healthy','Test','ref',now(),'test permission',ARRAY['jobs.example.test'],ARRAY['apply.example.test'])`;
   try {
-    await signIn(page, 2, "/admin");
+    await signIn(page, 7, "/admin");
     await page.getByRole("link", { name: "Listing intake" }).click();
     await page.getByLabel("Permitted source").selectOption(source);
     await page
