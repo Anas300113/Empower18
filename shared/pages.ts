@@ -49,6 +49,7 @@ const known = new Set([
   "/app/home",
   "/app/tracker",
   "/app/cv",
+  "/app/ucas",
   "/app/mentors",
   "/app/goals",
   "/app/alerts",

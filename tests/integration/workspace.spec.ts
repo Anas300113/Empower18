@@ -9,15 +9,21 @@ const sql = postgres(disposableUrl(process.env.TEST_DATABASE_URL));
 const source = randomUUID();
 const listing = randomUUID();
 const title = "Local training " + listing.slice(0, 8);
-const users = ["first", "second", "admin", "display", "retry", "dates"].map(
-  name => ({
-    id: randomUUID(),
-    email: name + "-" + randomUUID() + "@example.test",
-    aud: "authenticated",
-    user_metadata: {},
-    app_metadata: {},
-  })
-);
+const users = [
+  "first",
+  "second",
+  "admin",
+  "display",
+  "retry",
+  "dates",
+  "ucas",
+].map(name => ({
+  id: randomUUID(),
+  email: name + "-" + randomUUID() + "@example.test",
+  aud: "authenticated",
+  user_metadata: {},
+  app_metadata: {},
+}));
 const tokens = new Map<string, (typeof users)[number]>();
 
 // Only the hosted identity service is simulated. The built server must still
@@ -653,6 +659,95 @@ test("admin confirms a reason, suppresses a feed identity, closes a manual listi
     await sql`DELETE FROM admin_audit_logs WHERE target_id IN ${sql(rows)}`;
     await sql`DELETE FROM opportunities WHERE id IN ${sql(rows)}`;
   }
+});
+
+test("UCAS drafts autosave privately and export only complete answers @private-data", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page, 6, "/app/cv");
+  await page
+    .getByRole("button", { name: "UCAS personal statement" })
+    .press("Enter");
+  await expect(page).toHaveURL(/\/app\/ucas$/);
+  const name = page.getByLabel("Draft name");
+  await name.fill("My design course");
+  await page.getByRole("button", { name: "Create draft" }).click();
+  const first = page.getByLabel(/Why do you want to study/);
+  const second = page.getByLabel(/How have your qualifications/);
+  const third = page.getByLabel(/What else have you done/);
+  const copy = page.getByRole("button", { name: "Copy answers" });
+  const print = page.getByRole("button", { name: "Print statement" });
+  await expect(copy).toBeDisabled();
+  await page.getByText("Guidance for question 1").press("Enter");
+  await expect(page.getByText(/Describe a question/)).toBeVisible();
+  const saved = page.getByText("Saved", { exact: true });
+  const failedRoute = "**/api/trpc/*ucas.save*";
+  await page.route(failedRoute, route => route.abort(), { times: 1 });
+  const motivation = "Design ".repeat(50);
+  await first.fill(motivation);
+  await expect(page.getByText("Save failed", { exact: true })).toBeVisible();
+  await expect(first).toHaveValue(motivation);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(saved).toBeVisible();
+  const studies = "Study. ".repeat(50);
+  await second.fill(studies);
+  await third.fill("x".repeat(3301));
+  await expect(page.getByText("4,001 / 4,000 characters used")).toBeVisible();
+  await expect(copy).toBeDisabled();
+  await expect(print).toBeDisabled();
+  await expect(saved).toBeVisible();
+  await page.reload();
+  const open = page.getByRole("button", {
+    name: "My design course",
+    exact: true,
+  });
+  await open.click();
+  await expect(first).toHaveValue(motivation);
+  await expect(third).toHaveValue("x".repeat(3301));
+  await third.fill("x".repeat(3300));
+  await expect(page.getByText("4,000 / 4,000 characters used")).toBeVisible();
+  await expect(saved).toBeVisible();
+  await copy.click();
+  await expect(page.getByText(/Answers copied/)).toBeVisible();
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard.replaceAll("\r\n", "\n")).toBe(
+    [motivation, studies, "x".repeat(3300)].join("\n\n")
+  );
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("article")).toContainText(motivation.trim());
+  await expect(first).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  ).toBe(true);
+  const other = await browser.newPage({ baseURL });
+  try {
+    await signIn(other, 1, "/app/ucas");
+    await expect(other.getByText(/0 of 3 drafts/)).toBeVisible();
+    await expect(other.getByText("My design course")).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
+  await sql`UPDATE ucas_drafts SET revision=revision+1,title='Changed elsewhere' WHERE user_id=${users[6].id}`;
+  await first.fill("My unsaved edit");
+  await expect(
+    page.getByText("Draft changed elsewhere", { exact: true })
+  ).toBeVisible();
+  await expect(first).toHaveValue("My unsaved edit");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Reload drafts" }).click();
+  await expect(
+    page.getByRole("button", { name: "Changed elsewhere", exact: true })
+  ).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Delete Changed elsewhere" }).click();
+  await expect(page.getByText(/0 of 3 drafts/)).toBeVisible();
 });
 
 test("Build saves a private CV, Connect stays reachable and alert settings persist @private-data", async ({
