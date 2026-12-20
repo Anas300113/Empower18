@@ -107,6 +107,9 @@ it.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(counts.policies).toBeGreaterThan(0);
       expect(report.reference).toMatchObject(counts);
       expect(snapshot.tables).toContainEqual(
+        expect.objectContaining({ name: "users", enabled: true, policies: [] })
+      );
+      expect(snapshot.tables).toContainEqual(
         expect.objectContaining({
           name: "cv_documents",
           enabled: true,
