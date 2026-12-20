@@ -235,6 +235,17 @@ describeWithDatabase("automatic publication ingestion", () => {
         SET next_review_at = now() - interval '1 minute'
         WHERE source_id = ${sourceId} AND source_record_id = 'eligible-1'
       `;
+      await disposable.sql`
+        INSERT INTO listing_submissions (origin, status, payload, permission_confirmed, reviewed_at, source_id, opportunity_id)
+        VALUES ('partner', 'verified', '{}', true, now(), ${sourceId}, ${eligible!.id})
+      `;
+      const skipped = await syncOpportunitySource(source, "greenhouse");
+      expect(skipped.status).toBe("success");
+      const [untouched] = await disposable.sql`
+        SELECT next_review_at < now() AS overdue FROM opportunities WHERE id = ${eligible!.id}
+      `;
+      expect(untouched.overdue).toBe(true);
+      await disposable.sql`DELETE FROM listing_submissions WHERE opportunity_id = ${eligible!.id}`;
       const renewal = await syncOpportunitySource(source, "greenhouse");
       expect(renewal.status).toBe("success");
       const [renewed] = await disposable.sql`

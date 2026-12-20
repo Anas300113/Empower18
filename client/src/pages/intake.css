@@ -1,0 +1,66 @@
+.intake {
+  max-width: 48rem;
+  margin: 2rem auto;
+  padding: 1.25rem;
+  color: #163442;
+  background: white;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.intake :is(h1, h2, h3, legend) {
+  font-weight: 700;
+  margin-block: 1rem 0.5rem;
+}
+.intake h1 {
+  font-size: 2rem;
+}
+.intake h2 {
+  font-size: 1.5rem;
+}
+.intake a {
+  text-decoration: underline;
+  color: #005764;
+}
+.intake fieldset {
+  min-width: 0;
+}
+.intake article {
+  border-top: 2px solid #bddad8;
+  margin-block: 1.5rem;
+}
+.intake label {
+  display: block;
+  margin-block: 1rem;
+  font-weight: 600;
+}
+.intake :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid #52727a;
+  border-radius: 0.5rem;
+  background: white;
+  color: inherit;
+}
+.intake button {
+  margin: 0.5rem 0.75rem 0.5rem 0;
+  padding: 0.7rem 1rem;
+  background: #005764;
+  color: white;
+  border-radius: 0.6rem;
+  cursor: pointer;
+}
+.intake button:disabled {
+  background: #59666b;
+  cursor: default;
+}
+.intake :focus-visible {
+  outline: 3px solid #155cc2;
+  outline-offset: 3px;
+}
+.intake [role="status"] {
+  font-weight: 700;
+  margin-block: 1rem;
+}

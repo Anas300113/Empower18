@@ -1,8 +1,10 @@
+import { normaliseDomain, hostMatchesDomain } from "../approvedDomain";
 import { and, desc, eq, gt, inArray, notInArray } from "drizzle-orm";
 import {
   opportunities,
   opportunityOrganisations,
   opportunitySources,
+  listingSubmissions,
   opportunitySyncRuns,
   organisations,
   type Opportunity,
@@ -178,23 +180,6 @@ function parseHttpsUrl(value: string | null | undefined) {
   } catch {
     return null;
   }
-}
-
-function normaliseDomain(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/^\.+|\.+$/g, "");
-}
-
-function hostMatchesDomain(host: string, domain: string) {
-  const normalisedHost = normaliseDomain(host);
-  const normalisedDomain = normaliseDomain(domain);
-  return (
-    Boolean(normalisedDomain) &&
-    (normalisedHost === normalisedDomain ||
-      normalisedHost.endsWith(`.${normalisedDomain}`))
-  );
 }
 
 function levenshteinDistance(left: string, right: string) {
@@ -671,6 +656,11 @@ export async function syncOpportunitySource(
     }
     await db.transaction(async tx => {
       const existingIds = existingRows.map(existing => existing.id);
+      const reviewedIds = new Set(
+        (await tx.select({ id: listingSubmissions.opportunityId })
+          .from(listingSubmissions)
+          .where(eq(listingSubmissions.sourceId, source.id))).map(row => row.id)
+      );
       const existingLinks = existingIds.length
         ? await tx
             .select({
@@ -715,6 +705,11 @@ export async function syncOpportunitySource(
 
       for (const item of stagedItems) {
         const existing = existingByRecordId.get(item.sourceRecordId);
+        // Matching a partner reference cannot substitute for a publication decision.
+        if (existing && reviewedIds.has(existing.id)) {
+          skippedCount += 1;
+          continue;
+        }
         const [currentSuppression] = existing
           ? await tx
               .select({

@@ -448,6 +448,25 @@ export const opportunities = pgTable(
 export type Opportunity = typeof opportunities.$inferSelect;
 export type InsertOpportunity = typeof opportunities.$inferInsert;
 
+export const listingSubmissions = pgTable(
+  "listing_submissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    origin: varchar("origin", { length: 12, enum: ["employer", "partner"] }).notNull(),
+    status: varchar("status", { length: 16, enum: ["pending", "verified", "rejected"] }).notNull().default("pending"),
+    payload: jsonb("payload").notNull(),
+    contactEmail: varchar("contact_email", { length: 254 }),
+    permissionConfirmed: boolean("permission_confirmed").notNull(),
+    sourceId: uuid("source_id").references(() => opportunitySources.id),
+    opportunityId: uuid("opportunity_id").unique().references(() => opportunities.id),
+    reviewedBy: uuid("reviewed_by").references(() => authUsers.id, {onDelete:"set null"}),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  t => [index("listing_submissions_queue").on(t.status, t.createdAt)]
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Persistent ingestion diagnostics and verification history
 // ─────────────────────────────────────────────────────────────────────────────

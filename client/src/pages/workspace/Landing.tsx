@@ -256,6 +256,7 @@ export function Welcome() {
       <footer className="welcome-footer">
         <span>Browse published opportunities without signing in.</span>
         <a href="/app/guides">Explore work experience guides</a>
+        <a href="/submit-opportunity">Submit an opportunity</a>
       </footer>
     </main>
   );

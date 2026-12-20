@@ -23,6 +23,7 @@ import {
   opportunityVerificationHistory,
   opportunityOrganisations,
   opportunitySources,
+  listingSubmissions,
   organisations,
   savedOpportunities,
   type InsertOpportunity,
@@ -33,6 +34,7 @@ import {
   type Organisation,
 } from "../../drizzle/schema";
 import { getDb } from "./index";
+import { permittedLinks } from "../_core/intakeSource";
 import { validateConnectorSourceConfig } from "../_core/connectors/registry";
 import { hasUkLocationOrRemoteEligibility } from "@shared/location-eligibility";
 import { isRealOnboardingDistrict } from "@shared/onboarding";
@@ -1053,6 +1055,63 @@ export async function suppressOpportunityForTakedown(
   });
 }
 
+export function requirePublicationSource(
+  before: Pick<Opportunity, "countryCode" | "isRemoteEligible" | "district" | "sourceId">
+) {
+  if (
+    !hasUkLocationOrRemoteEligibility(
+      before.countryCode,
+      before.isRemoteEligible,
+      before.district
+    )
+  ) {
+    throw new PublicationValidationError(
+      "Cannot publish without a valid UK location or remote eligibility"
+    );
+  }
+  if (!before.sourceId) {
+    throw new PublicationValidationError(
+      "Cannot publish without an active source record"
+    );
+  }
+  return before.sourceId;
+}
+
+export function requirePublicationEvidence(
+  before: Pick<Opportunity,
+    "canonicalUrl" | "verificationEvidence" | "verifiedBy" | "verifiedAt" |
+    "nextReviewAt" | "minAge" | "maxAge" | "classificationNeedsReview" |
+    "applicationDeadlineAt" | "expiresAt">,
+  source: Pick<OpportunitySource, "isActive" | "reliabilityStatus"> | undefined
+) {
+  if (!source?.isActive || source.reliabilityStatus !== "healthy") {
+    throw new PublicationValidationError(
+      "Cannot publish unless the source is active and healthy"
+    );
+  }
+  if (
+    !before.canonicalUrl ||
+    !before.verificationEvidence ||
+    before.verificationEvidence.trim().length < 20 ||
+    !before.verifiedBy ||
+    !before.verifiedAt ||
+    !before.nextReviewAt ||
+    before.nextReviewAt <= new Date() ||
+    before.minAge == null ||
+    before.maxAge == null ||
+    before.minAge > before.maxAge ||
+    before.classificationNeedsReview ||
+    (before.applicationDeadlineAt &&
+      before.applicationDeadlineAt <= new Date()) ||
+    (before.expiresAt && before.expiresAt <= new Date()) ||
+    (!before.applicationDeadlineAt && !before.expiresAt)
+  ) {
+    throw new PublicationValidationError(
+      "Cannot publish without required verification, review and expiry information"
+    );
+  }
+}
+
 export async function transitionOpportunity(
   actorUserId: string,
   id: string,
@@ -1066,59 +1125,27 @@ export async function transitionOpportunity(
       .select()
       .from(opportunities)
       .where(eq(opportunities.id, id))
-      .limit(1);
+      .limit(1)
+      .for("update");
     if (!before) throw new Error("Opportunity not found");
     if (!canTransitionOpportunity(before.status, to))
       throw new Error(
         `Invalid opportunity transition: ${before.status} -> ${to}`
       );
     if (to === "published") {
-      if (
-        !hasUkLocationOrRemoteEligibility(
-          before.countryCode,
-          before.isRemoteEligible,
-          before.district
-        )
-      ) {
-        throw new PublicationValidationError(
-          "Cannot publish without a valid UK location or remote eligibility"
-        );
-      }
-      if (!before.sourceId) {
-        throw new PublicationValidationError(
-          "Cannot publish without an active source record"
-        );
-      }
+      const sourceId = requirePublicationSource(before);
       const [source] = await tx
         .select()
         .from(opportunitySources)
-        .where(eq(opportunitySources.id, before.sourceId))
+        .where(eq(opportunitySources.id, sourceId))
         .for("update");
-      if (!source?.isActive || source.reliabilityStatus !== "healthy") {
-        throw new PublicationValidationError(
-          "Cannot publish unless the source is active and healthy"
-        );
-      }
-      if (
-        !before.canonicalUrl ||
-        !before.verificationEvidence ||
-        before.verificationEvidence.trim().length < 20 ||
-        !before.verifiedBy ||
-        !before.verifiedAt ||
-        !before.nextReviewAt ||
-        before.nextReviewAt <= new Date() ||
-        before.minAge == null ||
-        before.maxAge == null ||
-        before.minAge > before.maxAge ||
-        before.classificationNeedsReview ||
-        (before.applicationDeadlineAt &&
-          before.applicationDeadlineAt <= new Date()) ||
-        (before.expiresAt && before.expiresAt <= new Date()) ||
-        (!before.applicationDeadlineAt && !before.expiresAt)
-      ) {
-        throw new PublicationValidationError(
-          "Cannot publish without required verification, review and expiry information"
-        );
+      requirePublicationEvidence(before, source);
+      const [submission] = await tx.select().from(listingSubmissions)
+        .where(eq(listingSubmissions.opportunityId, id)).for("update");
+      if (submission && (submission.status !== "verified" || !submission.permissionConfirmed ||
+          submission.sourceId !== sourceId || before.takedownSuppressedAt ||
+          !permittedLinks(source, before.canonicalUrl, before.externalApplicationUrl))) {
+        throw new PublicationValidationError("Recheck listing permission and approved domains before publishing.");
       }
     }
     const [updated] = await tx

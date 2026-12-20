@@ -44,6 +44,8 @@ const known = new Set([
   "/support",
   "/settings",
   "/admin",
+  "/submit-opportunity",
+  "/admin/intake",
   "/admin/diagnostics",
   "/app",
   "/app/home",

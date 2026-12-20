@@ -114,6 +114,8 @@ async function withAuthenticatedUser(
             VALUES (${ids.auditLog}, ${ids.admin}, 'rls.fixture', 'test', ${ids.auditLog})
           `;
 
+        await tx`INSERT INTO listing_submissions(id,origin,contact_email,payload,permission_confirmed)
+          VALUES (${ids.auditLog}, 'employer', 'private@example.invalid', '{}'::jsonb, true)`;
         await tx.unsafe("SET LOCAL ROLE authenticated");
         await tx`
             SELECT set_config(
@@ -241,6 +243,22 @@ describeWithDatabase("RLS — cross-student application isolation", () => {
 });
 
 describeWithDatabase("RLS — role escalation and admin records", () => {
+  it("keeps the private submission queue visible only to administrators", async () => {
+    for (const subject of ["studentA","studentB","admin"] as const) {
+      await withAuthenticatedUser(subject, async (tx,ids)=>{
+        const rows=await tx`SELECT contact_email FROM listing_submissions WHERE id=${ids.auditLog}`;
+        expect(rows).toHaveLength(subject==="admin"?1:0);
+        expect(await tx`DELETE FROM listing_submissions WHERE id=${ids.auditLog} RETURNING id`).toHaveLength(0);
+      });
+    }
+  });
+
+  it("prevents students bypassing the public intake checks with a direct insert", async()=>{
+    await expect(withAuthenticatedUser("studentA",async tx=>{
+      await tx`INSERT INTO listing_submissions(origin,contact_email,payload,permission_confirmed)
+        VALUES('employer','private@example.invalid','{}'::jsonb,true)`;
+    })).rejects.toMatchObject({code:"42501"});
+  });
   it("prevents a student from reading admin audit logs", async () => {
     await withAuthenticatedUser("studentA", async (tx, ids) => {
       const rows = await tx`
