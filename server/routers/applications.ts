@@ -1,6 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, studentProcedure } from "../_core/trpc";
+import { dateKinds } from "../../shared/tracker-dates";
+import {
+  deleteTrackerDate,
+  listTrackerDates,
+  saveTrackerDate,
+} from "../db/tracker-dates";
 import {
   APPLICATION_STAGES,
   createApplication,
@@ -15,6 +21,24 @@ import {
 
 const applicationIdInput = z.object({ applicationId: z.string().uuid() });
 
+export const trackerDateInput = applicationIdInput
+  .extend({
+    id: z.uuid().optional(),
+    kind: z.enum(dateKinds),
+    label: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(/^[^\p{Cc}]+$/u)
+      .nullable(),
+    day: z.iso.date().refine(day => !day.startsWith("0000")),
+    clock: z.iso.time({ precision: -1 }).nullable(),
+  })
+  .refine(input => (input.kind === "custom") === (input.label !== null), {
+    message: "Only custom dates require a label.",
+  });
+
 function databaseError(error: unknown): never {
   if (error instanceof Error && error.message === "Application not found") {
     throw new TRPCError({ code: "NOT_FOUND", message: error.message });
@@ -26,6 +50,24 @@ function databaseError(error: unknown): never {
 }
 
 export const applicationsRouter = router({
+  dates: router({
+    list: studentProcedure.query(({ ctx }) =>
+      listTrackerDates(ctx.user.id, "all")
+    ),
+    upcoming: studentProcedure.query(({ ctx }) =>
+      listTrackerDates(ctx.user.id, "upcoming")
+    ),
+    save: studentProcedure
+      .input(trackerDateInput)
+      .mutation(({ ctx, input }) =>
+        saveTrackerDate(ctx.user.id, input).catch(databaseError)
+      ),
+    remove: studentProcedure
+      .input(z.object({ id: z.uuid() }))
+      .mutation(({ ctx, input }) =>
+        deleteTrackerDate(ctx.user.id, input.id).catch(databaseError)
+      ),
+  }),
   list: studentProcedure.query(({ ctx }) => listApplications(ctx.user.id)),
   create: studentProcedure
     .input(z.object({ opportunityId: z.string().uuid() }))
@@ -63,7 +105,9 @@ export const applicationsRouter = router({
   events: studentProcedure
     .input(applicationIdInput)
     .query(({ ctx, input }) =>
-      listApplicationEvents(ctx.user.id, input.applicationId).catch(databaseError)
+      listApplicationEvents(ctx.user.id, input.applicationId).catch(
+        databaseError
+      )
     ),
   tasks: router({
     list: studentProcedure

@@ -27,7 +27,7 @@ export type TrpcContext = {
  *
  * Accepts "Bearer <token>" format. Returns null if no valid token is found.
  */
-function extractAccessToken(req: CreateExpressContextOptions["req"]): string | null {
+function extractAccessToken(req: Pick<CreateExpressContextOptions["req"], "headers">): string | null {
   const authHeader = req.headers.authorization;
   if (typeof authHeader !== "string") return null;
 
@@ -41,20 +41,26 @@ function extractAccessToken(req: CreateExpressContextOptions["req"]): string | n
 export async function createContext(
   opts: Pick<CreateExpressContextOptions, "req" | "res">
 ): Promise<TrpcContext> {
+  return { req: opts.req, res: opts.res, user: await resolveUser(opts.req) };
+}
+
+export async function resolveUser(
+  req: Pick<CreateExpressContextOptions["req"], "headers">
+): Promise<AuthenticatedUser | null> {
   let user: AuthenticatedUser | null = null;
 
   try {
-    const accessToken = extractAccessToken(opts.req);
+    const accessToken = extractAccessToken(req);
     if (!accessToken) {
       // No token provided; authentication is optional for public procedures.
-      return { req: opts.req, res: opts.res, user: null };
+      return null;
     }
 
     // Verify the Supabase JWT server-side.
     const verifiedUser = await verifySupabaseToken(accessToken);
     if (!verifiedUser) {
       // Token invalid, expired, or user does not exist.
-      return { req: opts.req, res: opts.res, user: null };
+      return null;
     }
 
     // Fetch roles from the database (trusted server-side data).
@@ -76,7 +82,7 @@ export async function createContext(
       roles,
     };
   } catch (error) {
-    const requestId = opts.req.headers["x-request-id"] || "unknown";
+    const requestId = req.headers["x-request-id"] || "unknown";
     console.error("[Auth] context resolution failed", {
       requestId,
       errorName: error instanceof Error ? error.name : "UnknownError",
@@ -85,9 +91,5 @@ export async function createContext(
     // Authentication failed; user remains null. Protected procedures fail closed.
   }
 
-  return {
-    req: opts.req,
-    res: opts.res,
-    user,
-  };
+  return user;
 }
