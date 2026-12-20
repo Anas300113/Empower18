@@ -239,6 +239,13 @@
       "when": 1797684000000,
       "tag": "0033_listing_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797768000000,
+      "tag": "0034_legacy_users_rls",
+      "breakpoints": true
     }
   ]
 }

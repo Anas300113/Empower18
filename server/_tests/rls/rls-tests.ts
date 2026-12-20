@@ -116,6 +116,7 @@ async function withAuthenticatedUser(
 
         await tx`INSERT INTO listing_submissions(id,origin,contact_email,payload,permission_confirmed)
           VALUES (${ids.auditLog}, 'employer', 'private@example.invalid', '{}'::jsonb, true)`;
+        await tx`INSERT INTO public.users (open_id) VALUES (${ids.studentA})`;
         await tx.unsafe("SET LOCAL ROLE authenticated");
         await tx`
             SELECT set_config(
@@ -243,6 +244,18 @@ describeWithDatabase("RLS — cross-student application isolation", () => {
 });
 
 describeWithDatabase("RLS — role escalation and admin records", () => {
+  it("denies legacy user reads and inserts to authenticated clients", async () => {
+    for (const subject of ["studentA", "admin"] as const) {
+      await expect(
+        withAuthenticatedUser(subject, async (tx, ids) => {
+          const rows = await tx`SELECT id FROM public.users WHERE open_id = ${ids.studentA}`;
+          expect(rows).toHaveLength(0);
+          await tx`INSERT INTO public.users (id, open_id) VALUES (-1, ${ids.studentB})`;
+        })
+      ).rejects.toMatchObject({ code: "42501" });
+    }
+  });
+
   it("keeps the private submission queue visible only to administrators", async () => {
     for (const subject of ["studentA","studentB","admin"] as const) {
       await withAuthenticatedUser(subject, async (tx,ids)=>{
