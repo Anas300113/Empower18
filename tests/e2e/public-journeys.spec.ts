@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { getViolations, injectAxe } from "axe-playwright";
+import { checkPublicRedirects } from "../public-redirects";
+
+test("public aliases preserve queries on Nitro", async ({ request }) => {
+  await checkPublicRedirects(request);
+});
 
 test("employer intake stays closed without configured verification", async ({
   page,

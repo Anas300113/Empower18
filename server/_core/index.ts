@@ -15,6 +15,7 @@ import { monitor as configuredMonitor } from "./monitoring";
 import { categoryHeader, reportingHeader } from "../../shared/monitoring";
 import { registerMaintenanceRoutes } from "./maintenance";
 import { serveStatic, setupVite } from "./vite";
+import { publicRedirect } from "../../shared/pages";
 import { ENV } from "./env";
 import {
   createRequestRateLimiter,
@@ -112,6 +113,11 @@ async function startServer() {
       onError: ({ error }) => { void monitor?.procedure(error.code); },
     })
   );
+  app.get(["/explore", "/guides"], (req, res, next) => {
+    const target = publicRedirect(req.path, req.originalUrl.slice(req.path.length));
+    if (!target) return next();
+    res.redirect(308, target);
+  });
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
