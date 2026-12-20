@@ -416,8 +416,8 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .guide-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(27,28,49,.12); }
 .guide-category { font-size: 12px; font-weight: 700; }
 .guide-card h2 { margin: 13px 0 6px; font-size: 20px; line-height: 1.25; font-weight: 500; }
-.guide-card p { margin: 0; color: var(--text-secondary); font-size: 13px; }
-.guide-card-bottom { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--text-secondary); font-size: 12px; }
+.guide-card p { margin: 0; color: var(--navy); font-size: 13px; }
+.guide-card-bottom { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--navy); font-size: 12px; }
 .round-arrow { width: 40px; height: 40px; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); }
 .round-arrow:hover { background: var(--navy); color: var(--alabaster); }
 .guide-expanded { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(27,28,49,.18); }
