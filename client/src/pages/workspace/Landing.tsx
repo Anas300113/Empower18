@@ -96,7 +96,7 @@ const ROUTE_CARDS: {
     tag: "[ T Levels and FE ]",
     title: "Technical study with placements.",
     text: "Classroom learning tied to a specific industry and employer.",
-    href: "/app/explore",
+    href: "/app/explore?route=T%20Level",
     cta: "See T Levels and FE",
   },
   {
