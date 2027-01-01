@@ -314,16 +314,13 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   font-weight: 600;
 }
 .hero-in {
-  opacity: 0;
   animation: rise 0.9s var(--ease-standard) var(--d, 0s) both;
 }
 @keyframes rise {
   from {
-    opacity: 0;
     transform: translateY(22px);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
