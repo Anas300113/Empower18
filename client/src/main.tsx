@@ -1,7 +1,7 @@
 import { trpc } from "@/lib/trpc";
 import { setErrorReporting } from "@/lib/errorReporting";
 import { reportingHeader } from "@shared/monitoring";
-import { UNAUTHED_ERR_MSG } from '@shared/const';
+import { UNAUTHED_ERR_MSG } from "@shared/const";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
@@ -11,6 +11,8 @@ import { AuthProvider } from "./_core/hooks/useAuth";
 import { DisplayPreferencesProvider } from "./contexts/DisplayPreferences";
 import { getAccessToken } from "./_core/auth";
 import "./index.css";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 
 const queryClient = new QueryClient();
 
@@ -61,6 +63,32 @@ const trpcClient = trpc.createClient({
     }),
   ],
 });
+
+if (
+  typeof window !== "undefined" &&
+  !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+) {
+  const lenis = new Lenis({ duration: 1.15, smoothWheel: true });
+  const raf = (time: number) => {
+    lenis.raf(time);
+    requestAnimationFrame(raf);
+  };
+  requestAnimationFrame(raf);
+  document.addEventListener("click", event => {
+    const target = event.target as HTMLElement | null;
+    const anchor = target?.closest?.(
+      'a[href^="#"]'
+    ) as HTMLAnchorElement | null;
+    if (!anchor) return;
+    const id = anchor.getAttribute("href");
+    if (!id || id === "#") return;
+    const el = document.querySelector(id);
+    if (el) {
+      event.preventDefault();
+      lenis.scrollTo(el as HTMLElement, { offset: -72 });
+    }
+  });
+}
 
 createRoot(document.getElementById("root")!).render(
   <trpc.Provider client={trpcClient} queryClient={queryClient}>
