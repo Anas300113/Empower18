@@ -299,7 +299,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--brand-mid);
+  color: var(--brand-deep);
   font-weight: 600;
 }
 .hero-assurance {
