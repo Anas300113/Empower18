@@ -220,12 +220,12 @@ test.describe("public student journeys", () => {
   }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: /find your next/i })
+      page.getByRole("heading", { name: /find your next step/i })
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /browse pathways/i })
+      page.getByRole("button", { name: /browse verified listings/i }).first()
     ).toBeVisible();
-    const logo = page.locator('img[src="/empower18-bear-logo.png"]').first();
+    const logo = page.locator('img[src="/bear-transparent.png"]').first();
     await expect(logo).toBeVisible();
     await expect
       .poll(() =>
@@ -233,15 +233,15 @@ test.describe("public student journeys", () => {
       )
       .toBeGreaterThan(0);
     await expect(page.getByText(/sample date · check source/i)).toHaveCount(0);
-    await expect(page.locator(".proof-row")).not.toContainText(
-      /routes to explore|deadline tracking|for every student/i
-    );
     await expect(page.getByText("Example pathways")).toHaveCount(0);
-    await expect(page.locator(".proof-row strong")).toHaveAttribute(
+    await expect(page.locator(".hero-live-count")).toHaveAttribute(
       "aria-live",
       "polite"
     );
-    await page.getByRole("button", { name: /browse pathways/i }).click();
+    await page
+      .getByRole("button", { name: /browse verified listings/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/app\/explore$/);
   });
 
@@ -270,11 +270,10 @@ test.describe("public student journeys", () => {
     page,
   }) => {
     const tiles = [
-      ["Apprenticeships", "route", "Apprenticeship"],
-      ["University", "route", "University"],
-      ["Internships", "type", "internship"],
-      ["Jobs", "route", "Employment"],
-      ["Graduate roles", "q", "graduate"],
+      ["See apprenticeships", "type", "apprenticeship"],
+      ["See university routes", "route", "University"],
+      ["See internships", "type", "internship"],
+      ["See jobs", "route", "Employment"],
     ] as const;
 
     for (const [label, key, value] of tiles) {
@@ -544,7 +543,9 @@ test.describe("public student journeys", () => {
     page,
   }) => {
     await page.goto("/");
-    const browse = page.getByRole("button", { name: /browse pathways/i });
+    const browse = page
+      .getByRole("button", { name: /browse verified listings/i })
+      .first();
     await browse.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/app\/explore$/);

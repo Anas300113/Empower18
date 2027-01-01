@@ -3,7 +3,7 @@ import { Bookmark } from "lucide-react";
 export function BearMark({ small = false }: { small?: boolean }) {
   return (
     <span className={`bear-mark${small ? " bear-mark-small" : ""}`}>
-      <img src="/empower18-bear-logo.png" alt="" />
+      <img src="/bear-transparent.png" alt="" />
     </span>
   );
 }
