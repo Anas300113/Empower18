@@ -1406,7 +1406,8 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   .welcome-nav { height: 70px; }
   .welcome-nav .brand-lockup { font-size: 16px; }
   .welcome-nav nav { gap: 8px; }
-  .welcome-nav nav a:first-child, .welcome-nav nav a:nth-child(2) { display: none; }
+  .welcome-nav-links a:first-child, .welcome-nav-links a:nth-child(2) { display: none; }
+  .welcome-mobile-nav a { display: block; }
   .welcome-nav nav a, .nav-login { font-size: 13px; }
   .welcome-hero { min-height: unset; padding: 30px 0 25px; grid-template-columns: 1fr; gap: 25px; }
   .hero-copy h1 { margin-top: 20px; font-size: clamp(52px, 13vw, 67px); }

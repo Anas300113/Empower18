@@ -85,6 +85,9 @@ if (
     const el = document.querySelector(id);
     if (el) {
       event.preventDefault();
+      if (anchor.classList.contains("skip-link")) {
+        (el as HTMLElement).focus({ preventScroll: true });
+      }
       lenis.scrollTo(el as HTMLElement, { offset: -72 });
     }
   });

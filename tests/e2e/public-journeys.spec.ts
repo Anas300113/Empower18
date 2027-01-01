@@ -271,9 +271,9 @@ test.describe("public student journeys", () => {
   }) => {
     const tiles = [
       ["See apprenticeships", "type", "apprenticeship"],
-      ["See university routes", "type", "university"],
+      ["See university routes", "route", "University"],
       ["See internships", "type", "internship"],
-      ["See jobs", "type", "job"],
+      ["See jobs", "route", "Employment"],
     ] as const;
 
     for (const [label, key, value] of tiles) {

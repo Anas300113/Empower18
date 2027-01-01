@@ -88,7 +88,7 @@ const ROUTE_CARDS: {
     tag: "[ University ]",
     title: "Degree routes, entry requirements included.",
     text: "Compare courses before you write a word of your statement.",
-    href: "/app/explore?type=university",
+    href: "/app/explore?route=University",
     cta: "See university routes",
   },
   {
@@ -112,7 +112,7 @@ const ROUTE_CARDS: {
     tag: "[ Jobs and graduate roles ]",
     title: "Entry-level work, no degree filter.",
     text: "Jobs across the UK and early-career roles with the employer named.",
-    href: "/app/explore?type=job",
+    href: "/app/explore?route=Employment",
     cta: "See jobs",
   },
   {
